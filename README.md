@@ -94,8 +94,16 @@ Abrir **5 janelas** (todas na pasta `googol`) e arrancar **por esta ordem**:
 ### Apagar os dados de teste (`--reset`)
 
 A opção `--reset` na Gateway e nos Barrels **apaga os dados guardados** e começa
-com o sistema vazio. Para manter os dados de uma execução para a seguinte,
-arrancar **sem** `--reset`.
+com o sistema vazio.
+
+> ⚠️ **Usar `--reset` só no primeiro arranque de uma demonstração.**
+> Para **reiniciar** um componente depois de uma avaria (por exemplo, ao testar a
+> tolerância a falhas), arrancar **sem** `--reset`. Caso contrário:
+> - um **Barrel** apaga o índice e só recebe as páginas indexadas enquanto esteve
+>   em baixo, ficando com **menos palavras** do que o outro Barrel;
+> - a **Gateway** apaga a fila de URLs, os URLs conhecidos e a contagem das pesquisas.
+>
+> Ver a secção 7 (Testar a tolerância a falhas).
 
 ## 6. Executar em duas máquinas
 
@@ -146,7 +154,52 @@ java -cp "out;lib\*" googol.client.ClientMenu config\maquina2.properties
 ```
 Na janela da Gateway (máquina #1) deve aparecer `Barrel registado: barrel2`.
 
-## 7. Utilizar o Cliente
+> `--reset` só neste primeiro arranque. Para reiniciar um componente depois de uma
+> avaria, usar o mesmo comando **sem** `--reset` (secção 7).
+
+## 7. Testar a tolerância a falhas
+
+Para reiniciar um componente depois de o desligar (Ctrl+C ou fechar a janela),
+usar **o mesmo comando, mas sem `--reset`**:
+
+| Componente | Comando para reiniciar |
+|---|---|
+| Gateway (máquina #1) | `java -cp "out;lib\*" googol.gateway.Gateway config\maquina1.properties` |
+| Barrel (ex.: máquina #2) | `java -cp "out;lib\*" googol.barrel.Barrel config\maquina2.properties` |
+| Downloader (ex.: máquina #2) | `java -cp "out;lib\*" googol.downloader.Downloader config\maquina2.properties` |
+
+### 7.1 Desligar e voltar a ligar um Barrel
+
+1. Desligar o barrel2. As pesquisas continuam a funcionar no barrel1 (failover) e,
+   em cerca de 2 s, o barrel2 desaparece das estatísticas.
+2. Nos Downloaders aparece
+   `[Multicast] barrel2 não respondeu. As mensagens ficam guardadas e serão reenviadas.`
+3. Reiniciar o barrel2 **sem `--reset`**. Deve aparecer
+   `[barrel2] Pronto. X páginas e Y palavras carregadas do disco.`, com X e Y
+   **diferentes de zero** (se aparecer 0, o Barrel foi reiniciado com `--reset`).
+4. Em até 5 s, o barrel2 regista-se na Gateway (`Barrel registado: barrel2`) e cada
+   Downloader mostra `[Multicast] barrel2 voltou: entregues N mensagens pendentes.`
+5. Só **depois** desta mensagem comparar as estatísticas: os dois Barrels devem ter
+   o mesmo número de palavras. Enquanto os Downloaders indexam, os números podem
+   diferir ligeiramente num dado instante, porque os índices estão sempre a crescer.
+
+### 7.2 Desligar e voltar a ligar a Gateway
+
+1. Desligar a Gateway. O Cliente repete a operação até 5 vezes (2 s entre tentativas)
+   e os Downloaders continuam a entregar aos Barrels as mensagens que já tinham.
+2. Reiniciar a Gateway **sem `--reset`**. Recupera do disco a fila de URLs, os URLs
+   conhecidos e a contagem das pesquisas.
+3. Os Barrels voltam a registar-se em até 5 s (até lá, uma pesquisa pode responder
+   `Nenhum Storage Barrel disponível de momento`, e o Cliente repete). O Cliente
+   retoma as estatísticas sozinho.
+
+### 7.3 Cuidado com os Downloaders
+
+**Não reiniciar um Downloader enquanto um Barrel está em baixo.** As mensagens
+pendentes ficam na memória do Downloader e perdem-se; esse Barrel nunca as recebe
+(limitação descrita no relatório).
+
+## 8. Utilizar o Cliente
 
 | Opção | Função |
 |---|---|
@@ -156,7 +209,7 @@ Na janela da Gateway (máquina #1) deve aparecer `Barrel registado: barrel2`.
 | `4` | Estatísticas em tempo real (atualizam sozinhas; Enter para voltar) |
 | `0` | Sair |
 
-## 8. Testes automáticos
+## 9. Testes automáticos
 
 Depois de compilar:
 ```
@@ -170,7 +223,7 @@ Os testes usam portos próprios (1196–1199) e pastas temporárias: **não inte
 com os dados do sistema, mas não devem correr ao mesmo tempo que a Gateway
 se esta usar um desses portos.
 
-## 9. Resolução de problemas
+## 10. Resolução de problemas
 
 | Sintoma | Causa provável / solução |
 |---|---|
@@ -181,3 +234,5 @@ se esta usar um desses portos.
 | `Test-NetConnection` dá `False` | Firewall ou rede pública → ver secção 6.1 |
 | Barrel da outra máquina regista-se mas não responde | `rmi.hostname` dessa máquina errado (tem de ser o IP dela, não `localhost`) |
 | `barrel2 ainda não está disponível` no Downloader | Normal enquanto o barrel2 não arranca; as páginas ficam guardadas e são entregues quando ele aparecer |
+| Depois de reiniciar um Barrel, os dois têm números de palavras diferentes | Foi reiniciado com `--reset` (apagou o índice) → reiniciar **sem** `--reset`; ou a entrega das mensagens pendentes ainda não acabou → esperar por `voltou: entregues N mensagens pendentes` no Downloader (secção 7.1) |
+| `Nenhum Storage Barrel disponível de momento` logo após reiniciar a Gateway | Normal durante até 5 s, até os Barrels se registarem; o Cliente repete sozinho |
