@@ -40,7 +40,7 @@ O sistema é composto por quatro programas Java que comunicam exclusivamente por
 | `downloader` | `Downloader`, `PageParser` (jsoup) e `ReliableMulticast` |
 | `client` | `Client` (comunicação e retry) e `ClientMenu` (interface) |
 
-A lógica está separada da parte RMI, para poder ser testada isoladamente. A configuração está em ficheiros `.properties`.
+A lógica está separada da parte RMI, para poder ser testada isoladamente. A configuração (IPs, portos, nomes e intervalos) está em ficheiros `.properties`, lidos pela classe `Config`; alterá-los não exige recompilar.
 
 **Barrel:** índice invertido `palavra → {URLs}`; backlinks `URL → {URLs que apontam para ele}`; `URL → (título, citação)`. A pesquisa faz a interseção dos URLs de cada termo, ordena por número de backlinks (desempate pelo URL, para a ordem ser estável entre páginas) e divide em páginas de 10.
 
@@ -48,18 +48,34 @@ A lógica está separada da parte RMI, para poder ser testada isoladamente. A co
 
 ### 2.1 Interfaces remotas
 
-| Interface | Implementada por | Usada por | Métodos |
+| Interface | Implementada por | Usada por | Métodos (→ resultado) |
 |---|---|---|---|
-| `GatewayInterface` | Gateway | Cliente | `indexURL`, `search`, `getBacklinks`, `getStats`, `subscribeStats`, `unsubscribeStats` |
-| `QueueInterface` | Gateway | Downloaders, Barrels | `takeURL`, `addURLs`, `registerBarrel`, `getBarrels` |
-| `BarrelInterface` | Barrel | Downloaders, Gateway | `receive`, `search`, `getBacklinks`, `getIndexSize`, `ping` |
-| `StatsCallback` | Cliente | Gateway | `onStatsUpdate` |
+| `GatewayInterface` | Gateway | Cliente | `indexURL(url)` → aceite ou já conhecido; `search(termos, página)` → `SearchPage`; `getBacklinks(url)` → lista de URLs; `getStats()` → `SystemStats`; `subscribeStats(cb)` / `unsubscribeStats(cb)` |
+| `QueueInterface` | Gateway | Downloaders, Barrels | `takeURL()` → próximo URL ou `null`; `addURLs(urls)`; `registerBarrel(id, referência)`; `getBarrels()` → id → referência |
+| `BarrelInterface` | Barrel | Downloaders, Gateway | `receive(mensagem)` (retorno normal = ACK); `search(termos, página)` → `SearchPage`; `getBacklinks(url)` → lista de URLs; `getIndexSize()` → n.º de palavras; `ping()` |
+| `StatsCallback` | Cliente | Gateway | `onStatsUpdate(SystemStats)` |
+
+Os objetos remotos (`Gateway`, `Barrel` e o recetor de estatísticas do Cliente) estendem `UnicastRemoteObject` e são passados por referência; os dados trocados (`IndexMessage`, `PageData`, `SearchPage`, `SystemStats`) são `Serializable` e passados por cópia.
 
 O único registry RMI é criado pela Gateway. Os Barrels não se registam no registry: enviam a sua referência remota à Gateway (`registerBarrel`) e repetem esse registo a cada 5 s; os Downloaders obtêm as referências com `getBarrels`. Assim, se a Gateway reiniciar, volta a conhecer os Barrels sem intervenção.
 
 **Fila de URLs:** `takeURL` é `synchronized` e retira o URL da fila, pelo que cada URL é entregue a um só Downloader. Os URLs pedidos pelo utilizador entram no início da fila; os encontrados nas páginas, no fim. Um conjunto de URLs conhecidos impede visitas repetidas.
 
-### 2.2 Callbacks (estatísticas em tempo real)
+### 2.2 Callbacks
+
+São usados dois callbacks: a Gateway invoca os Barrels e os Clientes através de referências remotas que estes lhe entregaram.
+
+**Gateway → Barrels (pesquisas).** Cada Barrel entrega a sua referência remota à Gateway com `registerBarrel` (secção 2.1). A Gateway usa essa referência para lhe fazer pedidos:
+
+1. O Cliente invoca `search(termos, página)` na Gateway.
+2. A Gateway normaliza os termos com o `Tokenizer` (o mesmo da indexação) e, se for a primeira página, conta a pesquisa.
+3. Em `callBarrel`, escolhe um Barrel ativo por round-robin e invoca o seu `search`.
+4. O Barrel faz a interseção dos URLs de cada termo, ordena por número de ligações recebidas e devolve um `SearchPage` com até 10 resultados e o total.
+5. A Gateway mede o tempo de resposta, para as estatísticas, e devolve o resultado ao Cliente. Se o Barrel falhar, aplica o failover (secção 2.3).
+
+O `getBacklinks` segue o mesmo percurso, sem medição do tempo. A Gateway invoca ainda `getIndexSize` em cada Barrel a cada 2 s, para as estatísticas e para detetar Barrels avariados.
+
+**Gateway → Clientes (estatísticas em tempo real).**
 
 O Cliente exporta um objeto `StatsCallback` e entrega-o à Gateway com `subscribeStats`. A Gateway recalcula as estatísticas (10 pesquisas mais comuns, Barrels ativos com tamanho do índice, tempo médio de resposta por Barrel em décimas de segundo) após cada pesquisa ou alteração dos Barrels, e verifica a cada 2 s se estes estão vivos. **Só as envia quando são diferentes** das últimas enviadas, numa thread própria para não atrasar as pesquisas.
 
