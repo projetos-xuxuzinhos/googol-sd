@@ -20,8 +20,8 @@ os pedidos são reencaminhados para a Gateway, pelo que os utilizadores Web e os
 consola veem a mesma informação. A Meta 1 **não foi alterada**.
 
 ```
-Browser ──HTTP / AJAX──►┐                       ┌──RMI──► Gateway ──► Barrels / Downloaders
-Browser ◄──WebSocket────┤  Servidor Web (8080)  │◄─callback RMI (estatísticas)
+Browser ──HTTPS / AJAX─►┐                       ┌──RMI──► Gateway ──► Barrels / Downloaders
+Browser ◄──WebSocket────┤  Servidor Web (8443)  │◄─callback RMI (estatísticas)
                         └──REST (HTTPS)──► GitHub (OAuth 2.0) · Groq (IA)
 ```
 
@@ -49,7 +49,7 @@ mesmas da Gateway.
 | `GET /backlinks?url=` | 5 — páginas com ligação para um resultado |
 | `GET /analysis` (AJAX) | Análise por IA |
 | `POST /github/index`, `GET /github/callback` | Indexação de ficheiros do GitHub (OAuth 2.0) |
-| `ws://…/ws/stats` | 6 — estatísticas em tempo real |
+| `wss://…/ws/stats` | 6 — estatísticas em tempo real |
 
 ### 1.2 Processos, threads e sockets
 
@@ -57,7 +57,7 @@ mesmas da Gateway.
 - **Threads:** o Tomcat atende cada pedido HTTP numa thread do seu *pool*; o RMI
   executa `onStatsUpdate` numa thread própria quando a Gateway faz o callback; a
   thread `stats-resubscribe` renova a subscrição na Gateway.
-- **Sockets:** TCP 8080 (HTTP e WebSocket); TCP 1099 (registry RMI) e os portos dos objetos remotos; um porto
+- **Sockets:** TCP 8443 (HTTPS e WebSocket seguro, `wss`, com certificado autoassinado no `keystore.p12` — extra); TCP 1099 (registry RMI) e os portos dos objetos remotos; um porto
   escolhido pelo sistema para o callback exportado pelo servidor Web; HTTPS (443)
   para o GitHub e o Groq.
 

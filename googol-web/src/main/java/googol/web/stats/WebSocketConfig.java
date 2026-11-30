@@ -6,7 +6,8 @@ import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 
 /**
- * Liga o endereço {@code ws://<servidor>/ws/stats} ao {@link StatsWebSocketHandler}.
+ * Liga o endereço {@code /ws/stats} ao {@link StatsWebSocketHandler}. Como o site é
+ * servido por HTTPS, o browser liga-se por {@code wss://<servidor>:8443/ws/stats}.
  * <p>
  * Usa-se a API de WebSockets "simples" do Spring (sem STOMP/SockJS): do lado do
  * browser basta o objeto {@code WebSocket} nativo do JavaScript.
