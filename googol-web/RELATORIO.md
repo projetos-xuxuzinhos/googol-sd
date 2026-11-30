@@ -17,7 +17,7 @@ documentado em Javadoc (em português).
 O servidor Web (`googol-web`) é uma aplicação **Spring Boot + Thymeleaf** que atua
 como **mais um cliente RMI** da Gateway da Meta 1. Não guarda dados próprios: todos
 os pedidos são reencaminhados para a Gateway, pelo que os utilizadores Web e os da
-consola veem a mesma informação. A Meta 1 **não foi alterada**.
+consola veem a mesma informação. A Meta 1 **não precisou de alterações funcionais**.
 
 ```
 Browser ──HTTPS / AJAX─►┐                       ┌──RMI──► Gateway ──► Barrels / Downloaders
@@ -33,7 +33,7 @@ Browser ◄──WebSocket────┤  Servidor Web (8443)  │◄─callbac
 | `service` | Acesso a sistemas externos | `GatewayService` (RMI), `GitHubService` e `AiAnalysisService` (REST) |
 | `stats` | Tempo real | `StatsRelay`, `StatsWebSocketHandler`, `WebSocketConfig` |
 | `googol.common` (Meta 1) | **Models** | `SystemStats`, `SearchPage`, `SearchResult` (serializáveis, chegam por RMI); `LastSearch` guarda a última pesquisa na sessão |
-| `templates/` | **Views** | `index`, `search`, `backlinks`; fragmentos `cabecalho` e `estatisticas` |
+| `templates/`, `static/css/` | **Views** | `index`, `search`, `backlinks`; fragmentos `cabecalho` e `estatisticas`; CSS adaptado a ecrãs pequenos (extra) |
 
 Cada controller recebe o pedido, obtém os dados através de um *service*, coloca-os
 no `Model` e escolhe a *view*. Os controllers nunca usam RMI nem HTTP diretamente.
@@ -57,9 +57,10 @@ mesmas da Gateway.
 - **Threads:** o Tomcat atende cada pedido HTTP numa thread do seu *pool*; o RMI
   executa `onStatsUpdate` numa thread própria quando a Gateway faz o callback; a
   thread `stats-resubscribe` renova a subscrição na Gateway.
-- **Sockets:** TCP 8443 (HTTPS e WebSocket seguro, `wss`, com certificado autoassinado no `keystore.p12` — extra); TCP 1099 (registry RMI) e os portos dos objetos remotos; um porto
-  escolhido pelo sistema para o callback exportado pelo servidor Web; HTTPS (443)
-  para o GitHub e o Groq.
+- **Sockets:** TCP 8443 (HTTPS e WebSocket seguro `wss`, com certificado
+  autoassinado no `keystore.p12` — extra); TCP 1099 (registry RMI) e os portos dos
+  objetos remotos; um porto escolhido pelo sistema para o callback exportado pelo
+  servidor Web; HTTPS (443) para o GitHub e o Groq.
 
 ## 2. Integração do Spring Boot com o servidor RMI
 
@@ -135,7 +136,8 @@ Usa-se o **Groq** (alternativa equivalente, com plano gratuito) e o modelo
 `GET /analysis` por AJAX; o servidor reutiliza os resultados da sessão e faz
 `POST api.groq.com/openai/v1/chat/completions` com `Authorization: Bearer`,
 instruções de sistema e os termos, títulos, URLs e citações. O texto é lido de
-`choices[0].message.content`. Erros (chave em falta, 401, 404, sem rede) resultam numa mensagem no bloco, sem afetar a pesquisa.
+`choices[0].message.content`. Erros (chave em falta, 401, 404, sem rede) resultam
+numa mensagem no bloco, sem afetar a pesquisa.
 
 ## 5. Distribuição de tarefas
 

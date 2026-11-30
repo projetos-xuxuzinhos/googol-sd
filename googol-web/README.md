@@ -198,19 +198,60 @@ keytool -genkeypair -alias googol -keyalg RSA -keysize 2048 -validity 3650 -stor
 
 ## 6. Executar em duas máquinas
 
-O servidor Web pode correr em qualquer uma das máquinas da Meta 1 (ver
-`googol/README.md`, secção 6, para preparar a rede e a Firewall). Na máquina do
-servidor Web, alterar no `application.properties` (ou passar na linha de comandos):
+Distribuição usada na demonstração:
 
-| Chave | Valor |
+| Máquina | Corre |
 |---|---|
-| `googol.gateway.host` | IP da máquina da Gateway (máquina #1) |
-| `googol.rmi.hostname` | IP da máquina onde corre o servidor Web |
+| **#1** | Gateway, Downloader, barrel1 e cliente RMI (`ClientMenu`) |
+| **#2** | barrel2, servidor Web e browser |
+
+**6.1 Rede (nas duas máquinas).** Mesma rede (recomenda-se o hotspot de um
+telemóvel, com dados móveis para o GitHub e a IA), perfil de rede **Privada** e
+Java autorizado na Firewall — ver `googol/README.md`, secção 6.1. Anotar o IP de
+cada máquina com `ipconfig` (linha "Endereço IPv4"): **IP1** (máquina #1) e
+**IP2** (máquina #2).
+
+**6.2 IPs nos ficheiros da Meta 1.** Em cada ficheiro, `rmi.hostname` é o IP da
+própria máquina e `gateway.host` é sempre o IP1:
+
+| Máquina | Ficheiro | `rmi.hostname` | `gateway.host` |
+|---|---|---|---|
+| #1 | `googol\config\maquina1.properties` | IP1 | IP1 |
+| #2 | `googol\config\maquina2.properties` | IP2 | IP1 |
+
+**6.3 Arrancar, por esta ordem** (Meta 1 na pasta `googol`, servidor Web na pasta
+`googol-web`):
+
+| # | Máquina | Comando | Confirmação |
+|---|---|---|---|
+| 1 | #1 | `java -cp "out;lib\*" googol.gateway.Gateway config\maquina1.properties --reset` | `Pronta no porto 1099` |
+| 2 | #2 | `Test-NetConnection IP1 -Port 1099` (PowerShell) | `TcpTestSucceeded : True` |
+| 3 | #1 | `java -cp "out;lib\*" googol.barrel.Barrel config\maquina1.properties --reset` | `[barrel1] Registado na Gateway` |
+| 4 | #2 | `java -cp "out;lib\*" googol.barrel.Barrel config\maquina2.properties --reset` | `[barrel2] Registado na Gateway` |
+| 5 | #1 | `java -cp "out;lib\*" googol.downloader.Downloader config\maquina1.properties` | `Pronto com 2 threads` |
+| 6 | #1 | `java -cp "out;lib\*" googol.client.ClientMenu config\maquina1.properties` | Menu do Googol |
+| 7 | #2 | servidor Web (ver abaixo) | `Tomcat started on port 8443 (https)` |
+| 8 | #2 | abrir <https://localhost:8443> | barrel1 e barrel2 na tabela |
+
+No passo 2, se aparecer `False`, as máquinas não se veem: rever a secção 6.1 antes
+de continuar. Nos comandos, `IP1`/`IP2` são substituídos pelos números reais.
+
+No passo 7, o servidor Web recebe os dois IPs por variáveis de ambiente (só nesse
+terminal, sem alterar o `application.properties`):
+```
+$env:GOOGOL_GATEWAY_HOST = "IP1"
+$env:GOOGOL_RMI_HOSTNAME = "IP2"
+.\mvnw.cmd spring-boot:run
+```
+Em alternativa, alterar `googol.gateway.host` (IP1) e `googol.rmi.hostname` (IP2)
+no `application.properties`.
 
 ⚠️ Se `googol.rmi.hostname` ficar `localhost` numa máquina diferente da Gateway,
 pesquisar e indexar funcionam, mas as estatísticas em tempo real não chegam (a
-Gateway não consegue fazer o callback). O Java tem de estar autorizado na Firewall
-dessa máquina (rede **Privada**), como na Meta 1.
+Gateway não consegue fazer o callback).
+
+O browser e o servidor Web estão na mesma máquina (#2), por isso o *callback URL*
+do GitHub (`https://localhost:8443/...`) continua a funcionar sem alterações.
 
 ## 7. Utilizar o site
 
