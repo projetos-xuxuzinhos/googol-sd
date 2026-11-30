@@ -1,0 +1,230 @@
+# Googol Web — Meta 2
+
+Projeto de **Sistemas Distribuídos 2026/27 — Meta 2** (Universidade de Coimbra).
+
+Interface Web do motor de pesquisa Googol, feita com **Spring Boot + Thymeleaf**
+(arquitetura MVC). O servidor Web é **mais um cliente RMI** da Gateway da Meta 1:
+não guarda dados próprios e pede tudo à Gateway, por isso os utilizadores Web e os
+da consola veem exatamente a mesma informação.
+
+| Funcionalidade | Onde |
+|---|---|
+| Indexar um URL | Página inicial → "Indexar novo URL" |
+| Pesquisar (resultados de 10 em 10, por relevância) | Caixa de pesquisa no topo |
+| Páginas com ligação para um resultado | Link "N página(s) com ligação para aqui" em cada resultado |
+| Estatísticas em tempo real (WebSocket) | Página inicial (atualiza sozinha, sem refrescar) |
+| Indexar 5 ficheiros do GitHub com os termos (REST + OAuth 2.0) | Botão na página de resultados |
+| Análise gerada por IA (REST, formato OpenAI) | Bloco "Análise" na página de resultados |
+
+---
+
+## 1. Requisitos
+
+- **Java JDK 25** — o mesmo da Meta 1 (ver `googol/README.md`).
+  Confirmar com `java -version`.
+- **Internet** — no primeiro arranque o Maven descarrega o Spring Boot (não é
+  preciso instalar o Maven: o projeto traz o *wrapper* `mvnw`/`mvnw.cmd`), e as
+  integrações com o GitHub e com o serviço de IA são feitas pela Internet.
+- **A Meta 1 compilada** (pasta `googol`, ver `googol/README.md`, secção 3).
+- Para as integrações externas (secção 3 deste ficheiro): uma **chave do Groq** e
+  uma **OAuth App do GitHub**. Sem elas o resto do site funciona normalmente; só
+  esses dois botões mostram uma mensagem a dizer o que falta.
+
+## 2. Estrutura das pastas
+
+As pastas `googol` e `googol-web` **têm de estar lado a lado**: o servidor Web
+compila diretamente o pacote `googol.common` da Meta 1 (interfaces RMI e classes
+partilhadas), a partir de `../googol/src`, sem cópias.
+
+```
+googol/                         Meta 1 (Gateway, Barrels, Downloaders, Cliente)
+googol-web/                     Meta 2 (este projeto)
+├── README.md                   este ficheiro
+├── RELATORIO.md                relatório
+├── pom.xml                     configuração do Maven (dependências, código da Meta 1)
+├── mvnw, mvnw.cmd              Maven wrapper (Linux/macOS, Windows)
+└── src/main/
+    ├── java/googol/web/
+    │   ├── GoogolWebApplication.java   arranque do Spring Boot
+    │   ├── controller/                 Controllers (MVC): pedidos HTTP do browser
+    │   ├── service/                    RMI (Gateway), REST (GitHub e IA)
+    │   └── stats/                      WebSockets e callback RMI das estatísticas
+    └── resources/
+        ├── application.properties      configuração
+        ├── templates/                  Views (MVC): páginas Thymeleaf
+        └── static/css/                 estilo
+```
+
+## 3. Credenciais das integrações externas
+
+Por segurança, **nenhuma chave está nos ficheiros do projeto**: são lidas de
+variáveis de ambiente.
+
+| Variável de ambiente | Para quê |
+|---|---|
+| `GROQ_API_KEY` | Análise por IA |
+| `GITHUB_CLIENT_ID` | OAuth 2.0 com o GitHub |
+| `GITHUB_CLIENT_SECRET` | OAuth 2.0 com o GitHub |
+
+### 3.1 Chave do serviço de IA (Groq)
+
+O Groq tem plano gratuito e usa exatamente a API "chat completions" da OpenAI.
+
+1. Criar conta em <https://console.groq.com> e abrir **API Keys → Create API Key**.
+2. Copiar a chave (`gsk_...`; só é mostrada uma vez).
+
+> Para usar a OpenAI em vez do Groq, alterar em `application.properties`:
+> `googol.ai.url=https://api.openai.com/v1/chat/completions`, `googol.ai.model`
+> (ex.: `gpt-4o-mini`), deixar `googol.ai.reasoning-effort=` vazio, e pôr a chave
+> da OpenAI na variável `GROQ_API_KEY`.
+
+### 3.2 OAuth App do GitHub
+
+1. Abrir <https://github.com/settings/developers> → **OAuth Apps → New OAuth App**.
+2. Preencher:
+
+   | Campo | Valor |
+   |---|---|
+   | Application name | `Googol` |
+   | Homepage URL | `http://localhost:8080` |
+   | Authorization callback URL | `http://localhost:8080/github/callback` |
+
+3. **Register application**; copiar o **Client ID** e, em **Generate a new client
+   secret**, o **Client Secret** (só é mostrado uma vez).
+
+> O *callback URL* tem de ser **exatamente** igual a `googol.github.redirect-uri`
+> no `application.properties`. Se o site for aberto noutro endereço (por exemplo,
+> pelo IP de outra máquina), alterar os dois para esse endereço.
+
+### 3.3 Guardar as variáveis de ambiente
+
+**Windows** (uma única vez; fica guardado para as janelas abertas a seguir):
+```
+setx GROQ_API_KEY "gsk_..."
+setx GITHUB_CLIENT_ID "..."
+setx GITHUB_CLIENT_SECRET "..."
+```
+Depois **fechar e voltar a abrir o terminal**. ⚠️ No **Windows Terminal**, os
+separadores novos herdam as variáveis da janela antiga: fechar a janela do Windows
+Terminal **toda**, ou carregar as variáveis no separador atual (PowerShell):
+```
+$env:GROQ_API_KEY = [Environment]::GetEnvironmentVariable("GROQ_API_KEY","User")
+$env:GITHUB_CLIENT_ID = [Environment]::GetEnvironmentVariable("GITHUB_CLIENT_ID","User")
+$env:GITHUB_CLIENT_SECRET = [Environment]::GetEnvironmentVariable("GITHUB_CLIENT_SECRET","User")
+```
+
+**Linux / macOS** (no terminal onde se vai arrancar o site):
+```
+export GROQ_API_KEY="gsk_..."
+export GITHUB_CLIENT_ID="..."
+export GITHUB_CLIENT_SECRET="..."
+```
+
+## 4. Executar num só PC
+
+**1. Arrancar a Meta 1** (instruções completas em `googol/README.md`, secção 5).
+Numa janela por programa, dentro da pasta `googol`, por esta ordem:
+
+| # | Comando | Mensagem de confirmação |
+|---|---|---|
+| 1 | `java -cp "out;lib\*" googol.gateway.Gateway --reset` | `[Gateway] Pronta no porto 1099` |
+| 2 | `java -cp "out;lib\*" googol.barrel.Barrel --reset` | `[barrel1] Registado na Gateway` |
+| 3 | `java -cp "out;lib\*" googol.barrel.Barrel config\barrel2.properties --reset` | `[barrel2] Registado na Gateway` |
+| 4 | `java -cp "out;lib\*" googol.downloader.Downloader` | `[downloader1] Pronto com 2 threads` |
+
+(Em Linux/macOS o *classpath* é `"out:lib/*"`.) O `--reset` começa com o sistema
+vazio; para manter os dados já indexados, arrancar **sem** `--reset`.
+
+**2. Arrancar o servidor Web**, numa nova janela, dentro da pasta `googol-web`:
+
+| Sistema | Comando |
+|---|---|
+| Windows (PowerShell) | `.\mvnw.cmd spring-boot:run` |
+| Windows (Linha de Comandos) | `mvnw.cmd spring-boot:run` |
+| Linux / macOS | `./mvnw spring-boot:run` |
+
+O primeiro arranque demora alguns minutos (descarrega o Maven e o Spring Boot).
+Está pronto quando aparecer `Tomcat started on port 8080`.
+
+**3. Abrir <http://localhost:8080>** no browser. Por cima das estatísticas deve
+aparecer "● Atualizado em tempo real".
+
+> A ordem entre a Meta 1 e o servidor Web não é obrigatória: se o site arrancar
+> primeiro, mostra "Gateway indisponível" e liga-se sozinho quando a Gateway
+> aparecer (e o mesmo se a Gateway reiniciar).
+
+### Alternativa: gerar um `.jar`
+
+```
+.\mvnw.cmd package -DskipTests
+java -jar target\googol-web-0.0.1-SNAPSHOT.jar
+```
+O `.jar` usa o `application.properties` que leva lá dentro; para mudar valores
+sem recompilar, pôr uma cópia do ficheiro (alterada) na mesma pasta onde se corre
+o `java -jar`, ou passar opções na linha de comandos, por exemplo
+`java -jar target\googol-web-0.0.1-SNAPSHOT.jar --googol.gateway.host=192.168.1.10`.
+
+## 5. Configuração (`src/main/resources/application.properties`)
+
+| Chave | Valor por omissão | Significado |
+|---|---|---|
+| `server.port` | `8080` | Porto HTTP do site |
+| `googol.gateway.host` / `.port` / `.name` | `localhost` / `1099` / `googol-gateway` | Onde está a Gateway (igual ao `config.properties` da Meta 1) |
+| `googol.rmi.hostname` | `localhost` | IP **desta** máquina: a Gateway usa-o para enviar as estatísticas por callback RMI |
+| `googol.stats.resubscribe.ms` | `3000` | De quanto em quanto tempo o site confirma a subscrição das estatísticas na Gateway |
+| `googol.ai.url` / `.model` / `.reasoning-effort` | Groq / `openai/gpt-oss-20b` / `low` | Serviço de IA (formato OpenAI "chat completions") |
+| `googol.github.redirect-uri` | `http://localhost:8080/github/callback` | Tem de ser igual ao *callback URL* da OAuth App |
+| `googol.github.api-version` | `2026-03-10` | Versão da API REST do GitHub |
+| `googol.github.results` | `5` | Quantos ficheiros do GitHub indexar por pedido |
+
+## 6. Executar em duas máquinas
+
+O servidor Web pode correr em qualquer uma das máquinas da Meta 1 (ver
+`googol/README.md`, secção 6, para preparar a rede e a Firewall). Na máquina do
+servidor Web, alterar no `application.properties` (ou passar na linha de comandos):
+
+| Chave | Valor |
+|---|---|
+| `googol.gateway.host` | IP da máquina da Gateway (máquina #1) |
+| `googol.rmi.hostname` | IP da máquina onde corre o servidor Web |
+
+⚠️ Se `googol.rmi.hostname` ficar `localhost` numa máquina diferente da Gateway,
+pesquisar e indexar funcionam, mas as estatísticas em tempo real não chegam (a
+Gateway não consegue fazer o callback). O Java tem de estar autorizado na Firewall
+dessa máquina (rede **Privada**), como na Meta 1.
+
+## 7. Utilizar o site
+
+1. **Indexar um URL:** na página inicial, escrever o URL completo (`https://...`) e
+   carregar em **Indexar**. É preciso haver um Downloader ligado para a página ser
+   descarregada.
+2. **Pesquisar:** escrever os termos na caixa do topo. Os resultados aparecem de 10
+   em 10 (links **Anterior / Seguinte**), ordenados pelo número de ligações recebidas.
+3. **Backlinks:** em cada resultado, carregar em "N página(s) com ligação para aqui".
+4. **Estatísticas:** na página inicial; atualizam-se sozinhas quando algo muda
+   (pesquisas, Barrels a entrar/sair, tamanho dos índices). Experimentar abrir a
+   página em dois separadores e pesquisar noutro: os dois atualizam-se.
+5. **GitHub:** na página de resultados, carregar em **"Indexar 5 ficheiros do
+   GitHub com estes termos"**. Da primeira vez, o browser vai ao GitHub para
+   autorizar o Googol (**Authorize**) e volta sozinho; depois aparece a lista dos 5
+   ficheiros enviados para indexação. Nas vezes seguintes já não passa pelo GitHub.
+6. **Análise por IA:** aparece no topo da página de resultados alguns segundos
+   depois de a página abrir.
+
+## 8. Resolução de problemas
+
+| Sintoma | Causa provável |
+|---|---|
+| `mvnw.cmd : The term 'mvnw.cmd' is not recognized` | No PowerShell é preciso `.\` antes: `.\mvnw.cmd spring-boot:run` |
+| `JAVA_HOME not found` ao correr o `mvnw` | Variável `JAVA_HOME` não definida (instalar o JDK com a opção "Set JAVA_HOME") |
+| `Port 8080 was already in use` | Já há um servidor Web aberto noutra janela; fechá-lo (Ctrl+C) |
+| "Não foi possível contactar a Gateway..." | A Gateway não está a correr, ou `googol.gateway.*` errado |
+| Estatísticas não se atualizam sozinhas (com duas máquinas) | `googol.rmi.hostname` errado ou Firewall a bloquear o Java (secção 6) |
+| Análise: "falta configurar a chave..." | `GROQ_API_KEY` não chegou ao terminal do site (secção 3.3) |
+| Análise: "...código 401" | Chave errada |
+| Análise: "...código 404" | Modelo indisponível para a conta: ver os modelos permitidos em console.groq.com e mudar `googol.ai.model` |
+| GitHub: "faltam as variáveis de ambiente..." | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` não chegaram ao terminal do site |
+| GitHub mostra um erro sobre `redirect_uri` | O *callback URL* da OAuth App não é igual a `googol.github.redirect-uri` |
+| GitHub: "...limite de pedidos atingido" | A pesquisa de código do GitHub aceita poucos pedidos por minuto; esperar um minuto |
+| Os ficheiros do GitHub não aparecem nas pesquisas | Não há nenhum Downloader ligado, ou ainda não foram descarregados (esperar uns segundos) |
+| Pesquisas muito lentas, Barrels demoram a arrancar | Índice demasiado grande (Downloader ligado muito tempo); recomeçar com `--reset` |

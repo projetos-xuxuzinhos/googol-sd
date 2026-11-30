@@ -40,17 +40,19 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * Tem três papéis:
  * <ol>
- *   <li><b>Para os Clientes</b> ({@link GatewayInterface}): reencaminha pesquisas
- *       e pedidos de backlinks para um Storage Barrel ativo (round-robin), com
- *       <b>failover</b> — se o Barrel escolhido falhar, tenta o seguinte.</li>
- *   <li><b>Para os Downloaders</b> ({@link QueueInterface}): guarda a fila de URLs.</li>
- *   <li><b>Para os Barrels</b>: mantém a lista de Barrels ativos (os Barrels
- *       registam-se aqui periodicamente).</li>
+ * <li><b>Para os Clientes</b> ({@link GatewayInterface}): reencaminha pesquisas
+ * e pedidos de backlinks para um Storage Barrel ativo (round-robin), com
+ * <b>failover</b> — se o Barrel escolhido falhar, tenta o seguinte.</li>
+ * <li><b>Para os Downloaders</b> ({@link QueueInterface}): guarda a fila de
+ * URLs.</li>
+ * <li><b>Para os Barrels</b>: mantém a lista de Barrels ativos (os Barrels
+ * registam-se aqui periodicamente).</li>
  * </ol>
  * A Gateway <b>não guarda o índice</b>. Guarda em disco apenas a fila de URLs,
  * os URLs já conhecidos e a contagem de pesquisas, para recuperar se avariar.
  * <p>
  * <b>Como correr:</b>
+ * 
  * <pre>
  *   java -cp "out;lib\*" googol.gateway.Gateway [ficheiro.properties] [--reset]
  * </pre>
@@ -69,7 +71,10 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         private static final long serialVersionUID = 1L;
         /** Fila de URLs por visitar. */
         final ArrayDeque<String> queue = new ArrayDeque<>();
-        /** Todos os URLs que já entraram na fila (evita visitar a mesma página duas vezes). */
+        /**
+         * Todos os URLs que já entraram na fila (evita visitar a mesma página duas
+         * vezes).
+         */
         final Set<String> known = new HashSet<>();
         /** Pesquisa (termos separados por espaço) -> número de vezes que foi feita. */
         final Map<String, Integer> searchCounts = new HashMap<>();
@@ -101,7 +106,9 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
 
     /** Clientes registados para receber estatísticas por callback. */
     private final transient CopyOnWriteArrayList<StatsCallback> subscribers = new CopyOnWriteArrayList<>();
-    /** Últimas estatísticas enviadas (só usada pela thread do {@link #notifier}). */
+    /**
+     * Últimas estatísticas enviadas (só usada pela thread do {@link #notifier}).
+     */
     private transient SystemStats lastStats;
     /**
      * Thread única que calcula e envia as estatísticas. Assim, as pesquisas
@@ -113,7 +120,9 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     /** Intervalo de gravação do estado usado quando não se indica outro. */
     public static final long DEFAULT_SAVE_INTERVAL_MS = 1000;
 
-    /** O estado mudou desde a última gravação? (protegido pelo cadeado da Gateway) */
+    /**
+     * O estado mudou desde a última gravação? (protegido pelo cadeado da Gateway)
+     */
     private transient boolean dirty = false;
     /** Thread que grava o estado periodicamente (ver {@link #flush()}). */
     private final transient ScheduledExecutorService saver = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -167,6 +176,8 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         return true;
     }
 
+    // synchonized : atende um downloader de cada vez, para que cada URL seja
+    // entregue a um só downloader (requisito da checklist)
     @Override
     public synchronized String takeURL() throws RemoteException {
         String url = state.queue.pollFirst();
@@ -228,7 +239,10 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         return new HashMap<>(barrels);
     }
 
-    /** Retira um Barrel que falhou (só se ainda for a mesma referência). */
+    /**
+     * Retira um Barrel que falhou (mas só se a referência guardada for a mesma que
+     * falhou).
+     */
     private void removeBarrel(String barrelId, BarrelInterface barrel) {
         if (barrels.remove(barrelId, barrel)) {
             System.out.println("[Gateway] Barrel removido (não responde): " + barrelId);
@@ -243,7 +257,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     @Override
     public SearchPage search(List<String> terms, int pageNumber) throws RemoteException {
         // Os termos são divididos com a mesma regra usada na indexação (Tokenizer):
-        // "Coimbra!" -> "coimbra"; "rock-n-roll" -> "rock", "n", "roll".
+        // TOKENIZER === "Coimbra!" -> "coimbra"; "rock-n-roll" -> "rock", "n", "roll".
         List<String> normalized = new ArrayList<>();
         for (String term : terms) {
             for (String t : Tokenizer.tokens(term)) {
@@ -277,11 +291,12 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
      * Executa {@code call} num Barrel ativo, escolhido por <b>round-robin</b>
      * (cada pedido começa no Barrel seguinte ao do pedido anterior).
      * <p>
-     * <b>Failover:</b> se o Barrel lançar {@link RemoteException} (avariou),
+     * <b>Failover: se o Barrel avaria {@link RemoteException},
      * é retirado da lista e o mesmo pedido é feito ao Barrel seguinte. O
      * cliente só recebe um erro se <b>todos</b> os Barrels falharem.
      *
-     * @param measure se {@code true}, mede o tempo de resposta (para as estatísticas)
+     * @param measure se {@code true}, mede o tempo de resposta (para as
+     *                estatísticas)
      */
     private <T> T callBarrel(BarrelCall<T> call, boolean measure) throws RemoteException {
         List<Map.Entry<String, BarrelInterface>> active = new ArrayList<>(barrels.entrySet());
@@ -318,8 +333,9 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     }
 
     /**
-     * Regista um cliente para receber estatísticas. É <b>idempotente</b>: subscrever
-     * duas vezes não duplica nada. Isto permite ao cliente voltar a subscrever
+     * Regista um cliente para receber estatísticas.
+     * É idempotente/invariável: subscrever duas vezes não duplica nada. Isto
+     * permite ao cliente voltar a subscrever
      * periodicamente — se a Gateway tiver reiniciado (e perdido a lista de
      * subscritores), a subscrição é refeita sozinha.
      */
@@ -339,7 +355,10 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         subscribers.remove(callback);
     }
 
-    /** Pede (sem esperar) que as estatísticas sejam recalculadas e, se mudaram, enviadas. */
+    /**
+     * Pede (sem esperar) que as estatísticas sejam recalculadas e, se mudaram,
+     * enviadas.
+     */
     private void requestStatsRefresh() {
         if (!notifier.isShutdown()) {
             notifier.submit(this::refreshAndPush);
@@ -347,8 +366,8 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     }
 
     /**
-     * Recalcula as estatísticas e envia-as aos subscritores <b>apenas se mudaram</b>
-     * desde o último envio (requisito: sem refrescamento periódico).
+     * Recalcula as estatísticas e envia-as aos subscritores <b>apenas se
+     * mudaram desde o último envio (requisito: sem refrescamento periódico).
      */
     private void refreshAndPush() {
         SystemStats stats = buildStats();
@@ -400,15 +419,19 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
 
     /**
      * Arranca a verificação periódica dos Barrels (deteta Barrels que avariaram
-     * e mudanças no tamanho dos índices). Os clientes só são avisados se algo mudar.
+     * e mudanças no tamanho dos índices). Os clientes só são avisados se algo
+     * mudar.
      */
     public void startMonitor(long intervalMs) {
         monitor.scheduleWithFixedDelay(this::requestStatsRefresh, intervalMs, intervalMs, TimeUnit.MILLISECONDS);
     }
 
-    /** Grava o estado pendente, para as threads internas e retira a Gateway do RMI (usado nos testes). */
+    /**
+     * Grava o estado pendente, para as threads internas e retira a Gateway do RMI
+     * (usado nos testes).
+     */
     public void shutdown() {
-        saver.shutdown();                      // não interrompe uma gravação em curso: espera que acabe
+        saver.shutdown(); // não interrompe uma gravação em curso: espera que acabe
         try {
             saver.awaitTermination(10, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
@@ -427,42 +450,54 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     // ------------------------------------------------------------------
     // Persistência
     // ------------------------------------------------------------------
-
     /*
      * Gravação do estado.
      *
      * Gravar o ficheiro inteiro a cada takeURL/addURLs tornava a Gateway cada vez
      * mais lenta à medida que a fila crescia (180 ms por takeURL com 100 000 URLs
      * conhecidos, sempre com o cadeado da Gateway fechado). Por isso:
-     *  - takeURL, addURLs e as pesquisas só MARCAM o estado como alterado;
-     *  - uma thread grava-o de saveIntervalMs em saveIntervalMs, se tiver mudado;
-     *  - um pedido de indexação do UTILIZADOR é gravado de imediato (nunca se perde).
+     * - takeURL, addURLs e as pesquisas só MARCAM o estado como alterado;
+     * - uma thread grava-o de saveIntervalMs em saveIntervalMs, se tiver mudado;
+     * - um pedido de indexação do UTILIZADOR é gravado de imediato (nunca se
+     * perde).
      * Num crash perde-se no máximo o último intervalo: URLs já entregues voltam a
      * estar na fila (são indexados outra vez, sem efeito no índice, que é feito de
      * conjuntos) e alguns links descobertos nesse intervalo não chegam à fila.
      */
 
-    /** Marca o estado como alterado (gravado pela thread periódica). Chamado com o cadeado da Gateway. */
+    /**
+     * Marca o estado como alterado (gravado pela thread periódica). Chamado com o
+     * cadeado da Gateway.
+     */
     private void markDirty() {
         dirty = true;
     }
 
     /**
-     * Garante que só uma thread escreve o ficheiro de cada vez (a thread periódica e
-     * a de um pedido do utilizador podiam tentar ao mesmo tempo). Ordem dos cadeados,
-     * sempre a mesma para não haver bloqueio mútuo: primeiro este, depois o da Gateway.
+     * Garante que só uma thread escreve o ficheiro de cada vez (a thread periódica
+     * e
+     * a de um pedido do utilizador podiam tentar ao mesmo tempo). Ordem dos
+     * cadeados,
+     * sempre a mesma para não haver bloqueio mútuo: primeiro este, depois o da
+     * Gateway.
      */
     private final transient Object writeLock = new Object();
-    /** Falhas de gravação seguidas (só se avisa a partir de {@link #WARN_AFTER_FAILURES}). */
+    /**
+     * Falhas de gravação seguidas (só se avisa a partir de
+     * {@link #WARN_AFTER_FAILURES}).
+     */
     private transient int failedSaves = 0;
     private static final int WARN_AFTER_FAILURES = 5;
 
     /**
-     * Grava o estado, se tiver mudado. A cópia do estado (serialização) é feita com o
-     * cadeado da Gateway; a escrita no disco é feita FORA dele, para que os Downloaders
+     * Grava o estado, se tiver mudado. A cópia do estado (serialização) é feita com
+     * o
+     * cadeado da Gateway; a escrita no disco é feita FORA dele, para que os
+     * Downloaders
      * e as pesquisas nunca esperem pelo disco nem pelo antivírus.
      * <p>
-     * Se a escrita falhar (por exemplo, no Windows, o antivírus a analisar o ficheiro
+     * Se a escrita falhar (por exemplo, no Windows, o antivírus a analisar o
+     * ficheiro
      * nesse instante), o estado volta a ficar marcado como alterado e é gravado na
      * volta seguinte. Só se avisa ao fim de {@value #WARN_AFTER_FAILURES} falhas
      * seguidas, porque aí o problema já não é passageiro (ex.: disco cheio).
@@ -477,7 +512,8 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
                 try {
                     data = Persistence.serialize(state);
                 } catch (IOException e) {
-                    System.err.println("[Gateway] Aviso: não foi possível preparar a gravação do estado (" + e.getMessage() + ")");
+                    System.err.println(
+                            "[Gateway] Aviso: não foi possível preparar a gravação do estado (" + e.getMessage() + ")");
                     return;
                 }
                 dirty = false;

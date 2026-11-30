@@ -20,18 +20,25 @@ public interface QueueInterface extends Remote {
 
     /**
      * Retira o próximo URL da fila. A operação é atómica, por isso cada URL
-     * é entregue a <b>um só</b> Downloader (requisito da checklist).
+     * é entregue a um só Downloader (requisito da checklist).
      *
      * @return o próximo URL, ou {@code null} se a fila estiver vazia
      */
     String takeURL() throws RemoteException;
 
-    /** Junta à fila os URLs encontrados numa página (os já visitados são ignorados). */
+    /**
+     * Junta à fila os URLs encontrados numa página (os já visitados são ignorados).
+     */
     void addURLs(List<String> urls) throws RemoteException;
 
     /** Um Barrel anuncia-se à Gateway ao arrancar (ou ao recuperar de um crash). */
+    // guarda ou atualiza a referência remota do Barrel com o id dado, para que os
+    // Downloaders possam enviar-lhe mensagens de índice
     void registerBarrel(String barrelId, BarrelInterface barrel) throws RemoteException;
 
-    /** Devolve os Barrels registados (id -> referência remota). */
+    /**
+     * Devolve uma cópia da lista dos Barrels registados aos downloaders (id ->
+     * referência remota).
+     */
     Map<String, BarrelInterface> getBarrels() throws RemoteException;
 }

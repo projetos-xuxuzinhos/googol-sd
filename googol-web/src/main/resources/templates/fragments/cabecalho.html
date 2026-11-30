@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="pt" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+    Cabeçalho comum a todas as páginas: logótipo e caixa de pesquisa.
+    Usado com: th:replace="~{fragments/cabecalho :: cabecalho(${q})}"
+    (q = termos da pesquisa atual, para os manter escritos na caixa)
+-->
+<header th:fragment="cabecalho(q)" class="cabecalho">
+    <a th:href="@{/}" class="logo">Googol</a>
+    <form th:action="@{/search}" method="get" class="pesquisa">
+        <input type="text" name="q" th:value="${q}" placeholder="Pesquisar no Googol..." required>
+        <button type="submit">Pesquisar</button>
+    </form>
+</header>
+</body>
+</html>

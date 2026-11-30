@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Googol</title>
+    <link rel="stylesheet" th:href="@{/css/googol.css}">
+</head>
+<body>
+<div th:replace="~{fragments/cabecalho :: cabecalho(null)}"></div>
+
+<main>
+    <!-- Mensagens (vêm do IndexController depois de indexar, ou de erros de ligação) -->
+    <p th:if="${mensagem}" class="msg ok" th:text="${mensagem}">ok</p>
+    <p th:if="${aviso}" class="msg aviso" th:text="${aviso}">aviso</p>
+    <p th:if="${erro}" class="msg erro" th:text="${erro}">erro</p>
+
+    <!-- Funcionalidade 1: indexar um URL -->
+    <section>
+        <h2>Indexar novo URL</h2>
+        <form th:action="@{/index-url}" method="post" class="linha">
+            <input type="text" name="url" placeholder="https://..." required>
+            <button type="submit">Indexar</button>
+        </form>
+    </section>
+
+    <!--
+        Funcionalidade 6: estatísticas em tempo real.
+        A página abre já preenchida; depois, o conteúdo de #estatisticas é
+        substituído sempre que chega uma mensagem pelo WebSocket /ws/stats.
+    -->
+    <section>
+        <p id="estado-ligacao" class="info">A ligar às atualizações em tempo real...</p>
+        <div id="estatisticas">
+            <div th:replace="~{fragments/estatisticas :: estatisticas}"></div>
+        </div>
+    </section>
+</main>
+
+<script>
+    // Liga ao WebSocket do servidor. O servidor só envia uma mensagem quando
+    // as estatísticas mudam (não há refrescamento periódico); cada mensagem é o
+    // HTML já pronto do bloco das estatísticas.
+    (function () {
+        const alvo = document.getElementById('estatisticas');
+        const estado = document.getElementById('estado-ligacao');
+
+        function ligar() {
+            const protocolo = location.protocol === 'https:' ? 'wss://' : 'ws://';
+            const ws = new WebSocket(protocolo + location.host + '/ws/stats');
+
+            ws.onopen = function () {
+                estado.textContent = '● Atualizado em tempo real';
+            };
+            ws.onmessage = function (evento) {
+                alvo.innerHTML = evento.data;
+            };
+            ws.onclose = function () {
+                // Só acontece se o servidor Web for abaixo: tenta voltar a ligar.
+                estado.textContent = '○ Ligação ao servidor perdida, a tentar de novo...';
+                setTimeout(ligar, 3000);
+            };
+        }
+
+        ligar();
+    })();
+</script>
+</body>
+</html>
