@@ -1,0 +1,165 @@
+# Googol — Relatório da Meta 2
+
+**Sistemas Distribuídos 2026/27** · Universidade de Coimbra
+
+| Nome | Número |
+|---|---|
+| Daniela Ramos Dias | 2024209417 |
+| Diogo Filipe Samouco Silva | 2024216734 |
+
+As instruções de instalação e execução estão no `README.md`. O código está
+documentado em Javadoc (em português).
+
+---
+
+## 1. Arquitetura de software
+
+O servidor Web (`googol-web`) é uma aplicação **Spring Boot + Thymeleaf** que atua
+como **mais um cliente RMI** da Gateway da Meta 1. Não guarda dados próprios: todos
+os pedidos são reencaminhados para a Gateway, pelo que os utilizadores Web e os da
+consola veem a mesma informação. A Meta 1 **não foi alterada**.
+
+```
+Browser ──HTTP / AJAX──►┐                       ┌──RMI──► Gateway ──► Barrels / Downloaders
+Browser ◄──WebSocket────┤  Servidor Web (8080)  │◄─callback RMI (estatísticas)
+                        └──REST (HTTPS)──► GitHub (OAuth 2.0) · Groq (IA)
+```
+
+### 1.1 MVC e organização do código
+
+| Pacote / pasta | Papel | Conteúdo |
+|---|---|---|
+| `controller` | **Controllers** | `HomeController`, `IndexController`, `SearchController`, `AnalysisController`, `GitHubController` |
+| `service` | Acesso a sistemas externos | `GatewayService` (RMI), `GitHubService` e `AiAnalysisService` (REST) |
+| `stats` | Tempo real | `StatsRelay`, `StatsWebSocketHandler`, `WebSocketConfig` |
+| `googol.common` (Meta 1) | **Models** | `SystemStats`, `SearchPage`, `SearchResult` (serializáveis, chegam por RMI); `LastSearch` guarda a última pesquisa na sessão |
+| `templates/` | **Views** | `index`, `search`, `backlinks`; fragmentos `cabecalho` e `estatisticas` |
+
+Cada controller recebe o pedido, obtém os dados através de um *service*, coloca-os
+no `Model` e escolhe a *view*. Os controllers nunca usam RMI nem HTTP diretamente.
+O pacote `googol.common` é compilado a partir de `../googol/src` (plugin
+`build-helper` no `pom.xml`), sem cópias, garantindo que as interfaces RMI são as
+mesmas da Gateway.
+
+| Pedido | Funcionalidade |
+|---|---|
+| `GET /` | Página inicial: indexar URL e estatísticas |
+| `POST /index-url` | 1 — indexar URL (padrão *Post/Redirect/Get*) |
+| `GET /search?q=&page=` | 3 e 4 — pesquisa, 10 resultados por página, por relevância |
+| `GET /backlinks?url=` | 5 — páginas com ligação para um resultado |
+| `GET /analysis` (AJAX) | Análise por IA |
+| `POST /github/index`, `GET /github/callback` | Indexação de ficheiros do GitHub (OAuth 2.0) |
+| `ws://…/ws/stats` | 6 — estatísticas em tempo real |
+
+### 1.2 Processos, threads e sockets
+
+- **Processos:** os da Meta 1 (Gateway, Barrels, Downloaders) e o servidor Web.
+- **Threads:** o Tomcat atende cada pedido HTTP numa thread do seu *pool*; o RMI
+  executa `onStatsUpdate` numa thread própria quando a Gateway faz o callback; a
+  thread `stats-resubscribe` renova a subscrição na Gateway.
+- **Sockets:** TCP 8080 (HTTP e WebSocket, que começa como pedido HTTP e é
+  "promovido"); TCP 1099 (registry RMI) e os portos dos objetos remotos; um porto
+  escolhido pelo sistema para o callback exportado pelo servidor Web; HTTPS (443)
+  para o GitHub e o Groq.
+
+## 2. Integração do Spring Boot com o servidor RMI
+
+O `GatewayService` (um `@Service`, criado uma vez pelo Spring) faz `lookup` da
+Gateway no registry (`googol.gateway.host/port/name`) e guarda a referência
+remota. Cada chamada (`indexURL`, `search`, `getBacklinks`, `getStats`,
+`subscribeStats`) passa por um método comum que, perante uma `RemoteException`,
+**descarta a referência, repete o `lookup` e tenta de novo** (útil quando a Gateway
+reinicia). Se continuar a falhar, lança `GatewayUnavailableException`, que os
+controllers apanham para mostrar uma mensagem em vez de uma página de erro. Exceções
+de aplicação, como o `IllegalArgumentException` de um URL inválido, chegam ao
+controller tal como a Gateway as lançou.
+
+A ordenação por relevância e a divisão de 10 em 10 continuam na Gateway e nos
+Barrels; a aplicação Web apenas apresenta a `SearchPage` recebida.
+
+## 3. WebSockets e integração com o RMI
+
+A Gateway já enviava as estatísticas aos clientes por **callback RMI**, apenas
+quando mudavam (compara com as últimas enviadas). O servidor Web aproveita esse
+mecanismo:
+
+1. Ao arrancar, o `StatsRelay` define `java.rmi.server.hostname`
+   (`googol.rmi.hostname`), exporta um objeto `StatsCallback` com
+   `UnicastRemoteObject.exportObject` e chama `subscribeStats`. A subscrição é
+   repetida de 3 em 3 s: a Gateway ignora repetições, e se tiver reiniciado
+   (perdendo os subscritores) a subscrição é refeita. Não é refrescamento das
+   estatísticas — estas só chegam quando a Gateway invoca o callback.
+2. Quando a Gateway invoca `onStatsUpdate(SystemStats)`, o relay gera o HTML com o
+   fragmento Thymeleaf `estatisticas` — o mesmo usado na página inicial — e envia-o
+   a todas as sessões WebSocket abertas. Se o HTML for igual ao último enviado, não
+   envia nada.
+3. No browser, um pequeno script usa o objeto nativo `WebSocket`
+   (`/ws/stats`) e substitui o bloco das estatísticas a cada mensagem. Só volta a
+   ligar se a ligação cair. Não há meta-refresh, iframes nem *polling*.
+
+Detalhes: cada sessão é envolvida num `ConcurrentWebSocketSessionDecorator`
+(envios seguros a partir de várias threads); quem se liga recebe logo o último
+estado; se a Gateway não responder, os browsers recebem um aviso e, quando ela
+volta, as estatísticas atuais. Optou-se pela API de WebSockets simples do Spring,
+sem STOMP, por bastar uma comunicação servidor → browser.
+
+## 4. Integração com serviços REST e OAuth 2.0
+
+Os pedidos são construídos à mão com o `RestClient` do Spring sobre o cliente HTTP
+do Java (sem SDK do GitHub, da OpenAI nem bibliotecas de OAuth), com limites de
+tempo. As credenciais vêm de variáveis de ambiente, nunca do código.
+
+### 4.1 GitHub (`/search/code`, OAuth 2.0 "authorization code")
+
+1. O botão na página de resultados (`POST /github/index`) verifica se a sessão tem
+   *access token*. Se não tiver, guarda a pesquisa na sessão, gera um `state`
+   aleatório e redireciona para `github.com/login/oauth/authorize` com `client_id`,
+   `redirect_uri` e `state`.
+2. Depois de o utilizador autorizar, o GitHub redireciona para `/github/callback`
+   com `code` e `state`. Se o `state` não for o da sessão, o pedido é recusado
+   (proteção CSRF).
+3. O servidor faz `POST github.com/login/oauth/access_token` com `client_id`,
+   `client_secret` e `code` e guarda o token na sessão HTTP do utilizador.
+4. `GET api.github.com/search/code?q=<termos>&per_page=5` com
+   `Authorization: Bearer`, `Accept: application/vnd.github+json` e
+   `X-GitHub-Api-Version: 2026-03-10`. Os `html_url` dos 5 ficheiros são enviados à
+   Gateway com `indexURL`, como uma indexação manual.
+
+Com token, os pedidos seguintes saltam os passos 1–3; um `401` apaga o token e
+repete a autorização. No regresso à página de resultados reutilizam-se os
+resultados guardados na sessão, para a pesquisa não contar duas vezes nas
+estatísticas.
+
+### 4.2 Análise por IA (formato "chat completions" da OpenAI)
+
+Usa-se o **Groq** (alternativa equivalente, com plano gratuito) e o modelo
+`openai/gpt-oss-20b`. Após a página de resultados abrir, o browser pede
+`GET /analysis` por AJAX; o servidor reutiliza os resultados da sessão e faz
+`POST api.groq.com/openai/v1/chat/completions` com `Authorization: Bearer`,
+instruções de sistema e os termos, títulos, URLs e citações. O texto é lido de
+`choices[0].message.content`. Como o modelo raciocina antes de responder, envia-se
+`reasoning_effort: low` e um limite de tokens com folga. Erros (chave em falta, 401,
+404, sem rede) resultam numa mensagem no bloco, sem afetar a pesquisa.
+
+## 5. Testes
+
+Testes manuais com a Meta 1 completa (Gateway, 2 Barrels, Downloader) num PC Windows:
+
+| Teste | Resultado |
+|---|---|
+| Página inicial com a Gateway ligada / desligada | Estatísticas apresentadas / aviso "Gateway indisponível" |
+| Indexar URL válido, repetido e `ftp://…` | Aceite; "já conhecido"; recusado com a mensagem da Gateway |
+| Pesquisa `coimbra` no site e no `ClientMenu` | Mesma ordem de resultados; paginação Anterior/Seguinte |
+| Backlinks de um resultado | Lista das páginas que apontam para ele |
+| Pesquisa na consola com a página aberta | Pesquisas mais comuns atualizadas sem refrescar |
+| Desligar e religar o `barrel2` | Desaparece e reaparece na tabela, sem refrescar |
+| Dois separadores abertos | Ambos atualizados em simultâneo |
+| Gateway desligada e religada | Aviso e retoma automática |
+| Os 2 Barrels após indexação | Mesmo número de palavras (replicação mantida) |
+| Análise por IA | Parágrafo em português; chave em falta e modelo indisponível (404) explicados no bloco |
+| GitHub: 1.º clique | Autorização no GitHub, 5 ficheiros enviados e depois devolvidos nas pesquisas |
+| GitHub: 2.º clique | Sem nova autorização; "0 novos, 5 já conhecidos" |
+| Contador após o botão do GitHub | Inalterado (a pesquisa não é repetida) |
+
+O callback e o relay WebSocket foram ainda testados isoladamente contra a Gateway
+real, confirmando que só é enviada uma mensagem por alteração.
