@@ -45,7 +45,7 @@ compila diretamente o pacote `googol.common` da Meta 1 (interfaces RMI e classes
 partilhadas), a partir de `../googol/src`, sem cópias.
 
 ```
-README_meta2.md                 este ficheiro (instalação e execução da Meta 2)
+README.md                       este ficheiro (instalação e execução da Meta 2)
 RELATORIO_meta2.md              relatório da Meta 2
 googol/                         Meta 1 (Gateway, Barrels, Downloaders, Cliente)
 googol-web/                     Meta 2: servidor Web
