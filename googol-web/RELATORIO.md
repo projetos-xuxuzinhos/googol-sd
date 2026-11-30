@@ -100,8 +100,7 @@ mecanismo:
 Detalhes: cada sessão é envolvida num `ConcurrentWebSocketSessionDecorator`
 (envios seguros a partir de várias threads); quem se liga recebe logo o último
 estado; se a Gateway não responder, os browsers recebem um aviso e, quando ela
-volta, as estatísticas atuais. Optou-se pela API de WebSockets simples do Spring,
-sem STOMP, por bastar uma comunicação servidor → browser.
+volta, as estatísticas atuais.
 
 ## 4. Integração com serviços REST e OAuth 2.0
 
@@ -143,23 +142,24 @@ instruções de sistema e os termos, títulos, URLs e citações. O texto é lid
 
 ## 5. Testes
 
-Testes manuais com a Meta 1 completa (Gateway, 2 Barrels, Downloader) num PC Windows:
+Testes manuais num PC Windows e, depois, em duas máquinas com a distribuição da defesa (#1: Gateway, Downloader, barrel1, `ClientMenu`; #2: barrel2, servidor Web, browser):
 
-| Teste | Resultado |
-|---|---|
-| Página inicial com a Gateway ligada / desligada | Estatísticas apresentadas / aviso "Gateway indisponível" |
-| Indexar URL válido, repetido e `ftp://…` | Aceite; "já conhecido"; recusado com a mensagem da Gateway |
-| Pesquisa `coimbra` no site e no `ClientMenu` | Mesma ordem de resultados; paginação Anterior/Seguinte |
-| Backlinks de um resultado | Lista das páginas que apontam para ele |
-| Pesquisa na consola com a página aberta | Pesquisas mais comuns atualizadas sem refrescar |
-| Desligar e religar o `barrel2` | Desaparece e reaparece na tabela, sem refrescar |
-| Dois separadores abertos | Ambos atualizados em simultâneo |
-| Gateway desligada e religada | Aviso e retoma automática |
-| Os 2 Barrels após indexação | Mesmo número de palavras (replicação mantida) |
-| Análise por IA | Parágrafo em português; chave em falta e modelo indisponível (404) explicados no bloco |
-| GitHub: 1.º clique | Autorização no GitHub, 5 ficheiros enviados e depois devolvidos nas pesquisas |
-| GitHub: 2.º clique | Sem nova autorização; "0 novos, 5 já conhecidos" |
-| Contador após o botão do GitHub | Inalterado (a pesquisa não é repetida) |
+| # | Teste | Resultado | Pass/Fail |
+|---|---|---|---|
+| 1 | Página inicial com a Gateway ligada / desligada | Estatísticas apresentadas / aviso "Gateway indisponível" | Pass |
+| 2 | Indexar URL válido, repetido e `ftp://…` | Aceite; "já conhecido"; recusado com a mensagem da Gateway | Pass |
+| 3 | Pesquisa `coimbra` no site e no `ClientMenu` | Mesma ordem de resultados; paginação Anterior/Seguinte | Pass |
+| 4 | Backlinks de um resultado | Lista das páginas que apontam para ele | Pass |
+| 5 | Pesquisa na consola com a página aberta | Pesquisas mais comuns atualizadas sem refrescar | Pass |
+| 6 | Desligar e religar o `barrel2` | Desaparece e reaparece na tabela, sem refrescar | Pass |
+| 7 | Dois separadores abertos | Ambos atualizados em simultâneo | Pass |
+| 8 | Gateway desligada e religada | Aviso e retoma automática | Pass |
+| 9 | Os 2 Barrels após indexação | Mesmo número de palavras (replicação mantida) | Pass |
+| 10 | Análise por IA | Parágrafo em português; chave em falta e modelo indisponível (404) explicados no bloco | Pass |
+| 11 | GitHub: 1.º clique | Autorização no GitHub, 5 ficheiros enviados e depois devolvidos nas pesquisas | Pass |
+| 12 | GitHub: 2.º clique | Sem nova autorização; "0 novos, 5 já conhecidos" | Pass |
+| 13 | Contador após o botão do GitHub | Inalterado (a pesquisa não é repetida) | Pass |
+| 14 | Execução em duas máquinas | Barrels das duas máquinas visíveis e iguais; URL indexado no site (#2) descarregado na #1; pesquisa na consola (#1) refletida no site sem refrescar; análise e GitHub a funcionar; barrel2 religado sem afetar as pesquisas | Pass |
 
 O callback e o relay WebSocket foram ainda testados isoladamente contra a Gateway
 real, confirmando que só é enviada uma mensagem por alteração.
