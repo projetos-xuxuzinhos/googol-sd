@@ -23,9 +23,11 @@ import java.util.List;
  * delega a lógica em {@link BarrelStorage}.
  * <p>
  * <b>Como correr:</b>
+ * 
  * <pre>
  *   java -cp "out;lib\*" googol.barrel.Barrel [ficheiro.properties] [--reset]
  * </pre>
+ * 
  * {@code --reset} apaga os dados guardados (para começar a demonstração limpa).
  * <p>
  * <b>Registo na Gateway:</b> o Barrel anuncia-se à Gateway e repete o anúncio
@@ -87,6 +89,12 @@ public class Barrel extends UnicastRemoteObject implements BarrelInterface {
         return true;
     }
 
+    // Esta classe faz parte do pacote googol.barrel, que é o servidor que guarda o
+    // índice. Ela implementa a interface BarrelInterface, que define os métodos
+    // remotos que podem ser chamados pelos clientes (como os Downloaders e a
+    // Gateway). A classe Barrel delega a lógica de armazenamento em um objeto
+    // BarrelStorage, que é responsável por aplicar as mensagens de índice, realizar
+    // buscas e gerenciar backlinks.
     public static void main(String[] args) {
         try {
             Config config = Config.load(args);
@@ -110,7 +118,8 @@ public class Barrel extends UnicastRemoteObject implements BarrelInterface {
     }
 
     /**
-     * Regista o Barrel na Gateway e repete o registo a cada
+     * Regista o Barrel na Gateway e repete o registo a cada 5 segundos, para que a
+     * Gateway volte a conhecê-lo se reiniciar.
      * {@code barrel.register.interval.ms} milissegundos (nunca termina).
      */
     private static void registerLoop(Barrel barrel, String id, Config config) throws InterruptedException {

@@ -1,0 +1,213 @@
+package googol.web.stats;
+
+import googol.common.StatsCallback;
+import googol.common.SystemStats;
+import googol.web.service.GatewayService;
+import googol.web.service.GatewayUnavailableException;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
+import org.thymeleaf.ITemplateEngine;
+import org.thymeleaf.context.Context;
+
+import java.io.IOException;
+import java.rmi.RemoteException;
+import java.rmi.server.UnicastRemoteObject;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Estatísticas em tempo real (funcionalidade 6): liga o <b>callback RMI</b> da
+ * Gateway aos <b>WebSockets</b> dos browsers.
+ *
+ * <pre>
+ *  Gateway ──callback RMI (onStatsUpdate)──► StatsRelay ──WebSocket──► browsers
+ * </pre>
+ *
+ * <ol>
+ *   <li>Ao arrancar, exporta um objeto {@link StatsCallback} (como o Cliente da
+ *       Meta 1) e subscreve-o na Gateway. A subscrição é confirmada de
+ *       {@code googol.stats.resubscribe.ms} em {@code googol.stats.resubscribe.ms}
+ *       ms: a Gateway ignora repetições, e assim, se ela reiniciar, a subscrição
+ *       é refeita sozinha. Isto <b>não</b> é refrescamento periódico das
+ *       estatísticas: a Gateway só chama o callback quando algo muda.</li>
+ *   <li>Quando a Gateway chama {@code onStatsUpdate}, as estatísticas são
+ *       convertidas em HTML com o mesmo fragmento Thymeleaf usado na página
+ *       inicial ({@code fragments/estatisticas.html}) e enviadas a todos os
+ *       browsers ligados ao WebSocket {@code /ws/stats}.</li>
+ *   <li>Um browser que se liga recebe logo o último HTML enviado.</li>
+ * </ol>
+ * Se a Gateway deixar de responder, os browsers recebem um aviso; quando ela
+ * voltar, recebem as estatísticas atuais.
+ */
+@Component
+public class StatsRelay implements InitializingBean, DisposableBean {
+
+    /** Tempo máximo (ms) à espera de um browser lento antes de desistir dele. */
+    private static final int SEND_TIME_LIMIT_MS = 5000;
+    /** Máximo de bytes em espera para um browser lento. */
+    private static final int BUFFER_LIMIT_BYTES = 512 * 1024;
+
+    private final GatewayService gatewayService;
+    private final ITemplateEngine templateEngine;
+    private final String rmiHostname;
+    private final long resubscribeMs;
+
+    /** Browsers ligados ao WebSocket (id da sessão -> sessão). */
+    private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+
+    /** Objeto remoto que a Gateway invoca (o "lado servidor" do callback). */
+    private final Receiver receiver = new Receiver();
+
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "stats-resubscribe");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Último HTML enviado (para quem se liga depois). */
+    private volatile String lastHtml;
+    /** true enquanto a Gateway não responder. */
+    private volatile boolean gatewayDown;
+
+    public StatsRelay(GatewayService gatewayService,
+                      ITemplateEngine templateEngine,
+                      @Value("${googol.rmi.hostname}") String rmiHostname,
+                      @Value("${googol.stats.resubscribe.ms}") long resubscribeMs) {
+        this.gatewayService = gatewayService;
+        this.templateEngine = templateEngine;
+        this.rmiHostname = rmiHostname;
+        this.resubscribeMs = resubscribeMs;
+    }
+
+    // ------------------------------------------------------------------
+    // Ciclo de vida (chamado pelo Spring ao arrancar / ao desligar)
+    // ------------------------------------------------------------------
+
+    /** Exporta o callback RMI e começa a (re)subscrever na Gateway. */
+    @Override
+    public void afterPropertiesSet() throws RemoteException {
+        // Endereço que vai dentro da referência remota do callback: é a este
+        // endereço que a Gateway se liga para chamar onStatsUpdate.
+        System.setProperty("java.rmi.server.hostname", rmiHostname);
+        UnicastRemoteObject.exportObject(receiver, 0); // 0 = porto escolhido pelo sistema
+        scheduler.scheduleWithFixedDelay(this::subscribeOnce, 0, resubscribeMs, TimeUnit.MILLISECONDS);
+    }
+
+    /** Cancela a subscrição e retira o callback do RMI. */
+    @Override
+    public void destroy() {
+        scheduler.shutdownNow();
+        try {
+            gatewayService.unsubscribeStats(receiver);
+        } catch (GatewayUnavailableException e) {
+            // a Gateway já não responde: ela retira-nos quando o callback falhar
+        }
+        try {
+            UnicastRemoteObject.unexportObject(receiver, true);
+        } catch (RemoteException e) {
+            // já não estava exportado
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Lado RMI
+    // ------------------------------------------------------------------
+
+    /** Objeto remoto chamado pela Gateway sempre que as estatísticas mudam. */
+    private class Receiver implements StatsCallback {
+        @Override
+        public void onStatsUpdate(SystemStats stats) {
+            gatewayDown = false;
+            publish(stats, null);
+        }
+    }
+
+    /** Subscreve (ou confirma a subscrição) na Gateway. */
+    private void subscribeOnce() {
+        try {
+            gatewayService.subscribeStats(receiver);
+            if (gatewayDown) {
+                // A Gateway voltou. Se não tinha reiniciado, ainda nos tinha como
+                // subscritor e não envia nada novo: pedimos as estatísticas atuais.
+                gatewayDown = false;
+                publish(gatewayService.getStats(), null);
+            }
+        } catch (GatewayUnavailableException e) {
+            if (!gatewayDown) {
+                gatewayDown = true;
+                publish(null, "Gateway indisponível: as estatísticas voltam a ser atualizadas quando ela regressar.");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Lado WebSocket
+    // ------------------------------------------------------------------
+
+    /** Um browser ligou-se: guarda a sessão e envia-lhe já o estado atual. */
+    public void addSession(WebSocketSession session) {
+        // O decorator torna o envio seguro quando várias threads enviam ao mesmo
+        // tempo para a mesma sessão (a do callback RMI e a da ligação nova).
+        WebSocketSession safe = new ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MS, BUFFER_LIMIT_BYTES);
+        sessions.put(session.getId(), safe);
+        String html = lastHtml;
+        if (html != null) {
+            send(safe, html);
+        }
+    }
+
+    /** Um browser desligou-se. */
+    public void removeSession(WebSocketSession session) {
+        sessions.remove(session.getId());
+    }
+
+    /**
+     * Gera o HTML das estatísticas e envia-o a todos os browsers ligados.
+     * Se o HTML for igual ao último enviado (por exemplo, a Gateway voltou e
+     * mandou as mesmas estatísticas), não envia nada: os browsers só recebem
+     * mensagens quando algo mudou.
+     */
+    private synchronized void publish(SystemStats stats, String error) {
+        String html = render(stats, error);
+        if (html.equals(lastHtml)) {
+            return;
+        }
+        lastHtml = html;
+        for (WebSocketSession session : sessions.values()) {
+            send(session, html);
+        }
+    }
+
+    private void send(WebSocketSession session, String html) {
+        try {
+            if (session.isOpen()) {
+                session.sendMessage(new TextMessage(html));
+            } else {
+                sessions.remove(session.getId());
+            }
+        } catch (IOException | RuntimeException e) {
+            sessions.remove(session.getId()); // browser fechado ou demasiado lento
+        }
+    }
+
+    /**
+     * Converte as estatísticas em HTML usando só o fragmento "estatisticas" do
+     * template {@code fragments/estatisticas.html} (o mesmo que a página inicial usa).
+     */
+    private String render(SystemStats stats, String error) {
+        Context context = new Context(Locale.of("pt", "PT"));
+        context.setVariable("stats", stats);
+        context.setVariable("statsErro", error);
+        return templateEngine.process("fragments/estatisticas", Set.of("estatisticas"), context);
+    }
+}

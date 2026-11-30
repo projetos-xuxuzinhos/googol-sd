@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+    Fragmento das estatísticas (funcionalidade 6).
+    É usado em dois sítios, para o aspeto ser sempre o mesmo:
+      - na página inicial, quando é carregada (index.html);
+      - no StatsRelay, que o converte em HTML e o envia pelo WebSocket
+        sempre que a Gateway avisa que as estatísticas mudaram.
+    Variáveis: stats (SystemStats) e statsErro (texto, quando a Gateway não responde).
+-->
+<div th:fragment="estatisticas">
+    <p th:if="${statsErro}" class="msg erro" th:text="${statsErro}">erro</p>
+
+    <div th:if="${stats}">
+        <h2>Pesquisas mais comuns</h2>
+        <ol>
+            <li th:each="termo : ${stats.topSearches}" th:text="${termo}">termo</li>
+        </ol>
+        <p th:if="${#lists.isEmpty(stats.topSearches)}">Ainda não foram feitas pesquisas.</p>
+
+        <h2>Barrels ativos</h2>
+        <table>
+            <tr>
+                <th>Barrel</th>
+                <th>Palavras no índice</th>
+                <th>Tempo médio de resposta (décimas de segundo)</th>
+            </tr>
+            <tr th:each="barrel : ${stats.barrelIndexSizes}"
+                th:with="tempo=${stats.barrelAvgResponseTimes.get(barrel.key)}">
+                <td th:text="${barrel.key}">barrel1</td>
+                <td th:text="${barrel.value}">0</td>
+                <td th:text="${tempo != null ? #numbers.formatDecimal(tempo, 1, 1) : '—'}">—</td>
+            </tr>
+        </table>
+        <p th:if="${#maps.isEmpty(stats.barrelIndexSizes)}">Nenhum Barrel ativo.</p>
+    </div>
+</div>
+</body>
+</html>

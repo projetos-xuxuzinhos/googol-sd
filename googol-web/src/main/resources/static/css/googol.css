@@ -1,0 +1,37 @@
+/* Estilo simples comum a todas as páginas do Googol */
+body { font-family: system-ui, Arial, sans-serif; margin: 0; color: #202124; }
+main { max-width: 820px; padding: 0 24px 40px; }
+
+.cabecalho { display: flex; align-items: center; gap: 24px; padding: 16px 24px;
+             border-bottom: 1px solid #e0e0e0; }
+.logo { font-size: 28px; font-weight: bold; color: #1a0dab; text-decoration: none; }
+.pesquisa, .linha { display: flex; gap: 8px; flex: 1; max-width: 600px; }
+input[type=text] { flex: 1; padding: 8px 12px; font-size: 15px;
+                   border: 1px solid #c0c0c0; border-radius: 20px; }
+button { padding: 8px 16px; font-size: 15px; border: 1px solid #c0c0c0;
+         border-radius: 20px; background: #f8f9fa; cursor: pointer; }
+button:hover { background: #eceff1; }
+
+.msg { padding: 10px 14px; border-radius: 6px; }
+.ok { background: #e6f4ea; color: #137333; }
+.aviso { background: #fef7e0; color: #8a6100; }
+.erro { background: #fce8e6; color: #b00020; }
+
+table { border-collapse: collapse; }
+th, td { border: 1px solid #d0d0d0; padding: 6px 12px; text-align: left; }
+
+.info { color: #5f6368; font-size: 14px; }
+.resultados { padding-left: 24px; }
+.resultado { margin-bottom: 22px; }
+.titulo { font-size: 18px; color: #1a0dab; text-decoration: none; }
+.titulo:hover { text-decoration: underline; }
+.url { color: #188038; font-size: 14px; word-break: break-all; }
+.citacao { margin: 4px 0; color: #4d5156; font-size: 14px; }
+.backlinks { font-size: 13px; color: #5f6368; }
+.paginacao { display: flex; gap: 24px; font-size: 16px; }
+
+.analise { background: #f1f3f4; border-radius: 8px; padding: 4px 16px 8px; margin: 16px 0 24px; }
+.analise h3 { margin: 10px 0 6px; font-size: 16px; }
+.analise p { white-space: pre-wrap; line-height: 1.45; }
+
+.github { margin: 12px 0; }

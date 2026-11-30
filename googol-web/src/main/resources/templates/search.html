@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${q} + ' — Googol'">Pesquisa — Googol</title>
+    <link rel="stylesheet" th:href="@{/css/googol.css}">
+</head>
+<body>
+<div th:replace="~{fragments/cabecalho :: cabecalho(${q})}"></div>
+
+<main>
+    <!-- Mensagens (por exemplo, depois de indexar ficheiros do GitHub) -->
+    <p th:if="${mensagem}" class="msg ok" th:text="${mensagem}">ok</p>
+    <ul th:if="${githubUrls}" class="info">
+        <li th:each="u : ${githubUrls}"><a th:href="${u}" th:text="${u}">url</a></li>
+    </ul>
+    <p th:if="${aviso}" class="msg aviso" th:text="${aviso}">aviso</p>
+    <p th:if="${erro}" class="msg erro" th:text="${erro}">erro</p>
+
+    <!-- Integração com o GitHub (OAuth 2.0 + /search/code) -->
+    <form th:if="${resultados}" th:action="@{/github/index}" method="post" class="github">
+        <input type="hidden" name="q" th:value="${q}">
+        <input type="hidden" name="page" th:value="${pagina}">
+        <button type="submit">Indexar 5 ficheiros do GitHub com estes termos</button>
+    </form>
+
+    <!-- Análise por IA: preenchida por AJAX depois de a página abrir (ver script no fim) -->
+    <section th:if="${resultados}" class="analise">
+        <h3>Análise</h3>
+        <p id="analise-texto" class="info">A gerar a análise...</p>
+    </section>
+
+    <div th:if="${resultados}" th:with="r=${resultados}">
+        <!-- Funcionalidade 3: nenhuma página contém todos os termos -->
+        <p th:if="${r.totalResults == 0}">
+            Nenhuma página contém todos os termos de "<b th:text="${q}">q</b>".
+        </p>
+
+        <div th:if="${r.totalResults > 0}">
+            <p class="info"
+               th:text="${r.totalResults} + ' resultado(s) — página ' + ${pagina + 1}">0 resultados</p>
+
+            <!-- Funcionalidades 3 e 4: título, URL, citação; já vêm ordenados por relevância -->
+            <ol class="resultados" th:start="${pagina * 10 + 1}">
+                <li th:each="res : ${r.results}" class="resultado">
+                    <a th:href="${res.url}" class="titulo"
+                       th:text="${#strings.isEmpty(res.title)} ? ${res.url} : ${res.title}">Título</a>
+                    <div class="url" th:text="${res.url}">https://...</div>
+                    <p class="citacao" th:text="${res.citation}">citação</p>
+                    <!-- Funcionalidade 5: ver quem aponta para esta página -->
+                    <a class="backlinks"
+                       th:href="@{/backlinks(url=${res.url}, q=${q}, page=${pagina})}"
+                       th:text="${res.backlinkCount} + ' página(s) com ligação para aqui'">0 páginas</a>
+                </li>
+            </ol>
+
+            <!-- Resultados de 10 em 10 -->
+            <nav class="paginacao">
+                <a th:if="${pagina > 0}" th:href="@{/search(q=${q}, page=${pagina - 1})}">&larr; Anterior</a>
+                <a th:if="${r.hasNext()}" th:href="@{/search(q=${q}, page=${pagina + 1})}">Seguinte &rarr;</a>
+            </nav>
+        </div>
+    </div>
+</main>
+
+<script th:inline="javascript">
+    // Pede a análise por IA ao servidor (AJAX) sem recarregar a página.
+    (function () {
+        const alvo = document.getElementById('analise-texto');
+        if (!alvo) {
+            return; // não houve resultados (por exemplo, Gateway indisponível)
+        }
+        const q = /*[[${q}]]*/ '';
+        const pagina = /*[[${pagina}]]*/ 0;
+
+        fetch('/analysis?q=' + encodeURIComponent(q) + '&page=' + pagina)
+            .then(function (resposta) { return resposta.text(); })
+            .then(function (texto) {
+                alvo.textContent = texto;   // textContent: o texto nunca é interpretado como HTML
+                alvo.className = '';
+            })
+            .catch(function () {
+                alvo.textContent = 'Não foi possível obter a análise.';
+            });
+    })();
+</script>
+</body>
+</html>

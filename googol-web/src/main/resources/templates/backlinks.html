@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ligações recebidas — Googol</title>
+    <link rel="stylesheet" th:href="@{/css/googol.css}">
+</head>
+<body>
+<div th:replace="~{fragments/cabecalho :: cabecalho(${q})}"></div>
+
+<main>
+    <p th:if="${!#strings.isEmpty(q)}">
+        <a th:href="@{/search(q=${q}, page=${pagina})}">&larr; Voltar à pesquisa</a>
+    </p>
+
+    <h2>Páginas com ligação para</h2>
+    <p><a th:href="${url}" th:text="${url}" class="url">url</a></p>
+
+    <p th:if="${erro}" class="msg erro" th:text="${erro}">erro</p>
+
+    <div th:if="${backlinks != null}">
+        <p th:if="${#lists.isEmpty(backlinks)}">Não são conhecidas páginas com ligação para este URL.</p>
+        <ul>
+            <li th:each="link : ${backlinks}"><a th:href="${link}" th:text="${link}">link</a></li>
+        </ul>
+    </div>
+</main>
+</body>
+</html>

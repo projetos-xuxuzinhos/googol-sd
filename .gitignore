@@ -1,9 +1,10 @@
-# Ficheiros compilados (gerados pelo javac, não vão para o git)
+# Ficheiros compilados (não vão para o git)
 out/
+target/
 *.class
 
 # Dados gerados pelos Barrels e pela Gateway (cada máquina tem os seus)
-data/*.dat
+googol/data/
 
 # Ficheiros dos editores
 .idea/
