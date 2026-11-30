@@ -27,21 +27,24 @@ import java.util.List;
  * <p>
  * Os controllers nunca falam com o RMI diretamente: usam sempre esta classe.
  */
-// Cliente RMI da Gateway: o servidor Web usa a mesma GatewayInterface que o ClientMenu.
+// Cliente RMI da Gateway: o servidor Web chama os mesmos métodos remotos (GatewayInterface) que o ClientMenu.
 @Service
 public class GatewayService {
 
-    /** Número de tentativas por pedido (a 2.ª tentativa faz um lookup novo). */
+    /** Número de tentativas por pedido: a 2.ª faz um lookup novo, para o caso de a Gateway ter reiniciado. */
     private static final int ATTEMPTS = 2;
 
     private final String host;
     private final int port;
     private final String name;
 
-    /** Referência remota para a Gateway (null enquanto não houver ligação). */
+    /**
+     * Referência remota (stub) para a Gateway: um objeto local que envia cada chamada
+     * pela rede até à Gateway. Fica null enquanto não houver ligação.
+     */
     private GatewayInterface gateway;
 
-    /** Os valores vêm do application.properties (googol.gateway.*). */
+    /** O Spring cria esta classe uma só vez e injeta (@Value) os valores googol.gateway.* do application.properties. */
     public GatewayService(@Value("${googol.gateway.host}") String host,
                           @Value("${googol.gateway.port}") int port,
                           @Value("${googol.gateway.name}") String name) {
@@ -71,6 +74,7 @@ public class GatewayService {
      * @param pageNumber página de resultados (0 = primeira)
      */
     public SearchPage search(String query, int pageNumber) {
+        // "coimbra  universidade" → ["coimbra", "universidade"]
         List<String> terms = Arrays.asList(query.trim().split("\\s+"));
         return call(g -> g.search(terms, pageNumber));
     }
@@ -90,7 +94,7 @@ public class GatewayService {
      * estatísticas sempre que mudarem. A Gateway ignora subscrições repetidas,
      * por isso pode ser chamado periodicamente sem efeitos secundários.
      */
-    // Regista o callback das estatísticas na Gateway (usado pelo StatsRelay).
+    // Subscrição do callback: a partir daqui é a Gateway que chama o site quando as estatísticas mudam.
     public void subscribeStats(StatsCallback callback) {
         call(g -> {
             g.subscribeStats(callback);
@@ -110,7 +114,7 @@ public class GatewayService {
     // Ligação RMI
     // ------------------------------------------------------------------
 
-    /** Uma chamada remota à Gateway (pode lançar RemoteException). */
+    /** Uma chamada remota à Gateway escrita como lambda (ex.: g -> g.search(...)); pode lançar RemoteException. */
     @FunctionalInterface
     private interface RemoteCall<T> {
         T run(GatewayInterface gateway) throws RemoteException;
@@ -120,30 +124,37 @@ public class GatewayService {
      * Executa uma chamada remota com uma nova tentativa: se falhar, esquece a
      * referência antiga, faz {@code lookup} outra vez e repete.
      */
-    // Ponto único das chamadas remotas: RemoteException → novo lookup e nova tentativa.
+    // Ponto único das chamadas remotas: se houver RemoteException (Gateway em baixo ou reiniciada),
+    // esquece a referência antiga, faz novo lookup e tenta outra vez.
     private <T> T call(RemoteCall<T> remoteCall) {
         Exception lastError = null;
         for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
             try {
                 return remoteCall.run(gateway());
             } catch (RemoteException | NotBoundException e) {
+                // RemoteException: falha de rede ou da Gateway; NotBoundException: nome inexistente no registry.
                 forgetGateway();
                 lastError = e;
             }
         }
+        // Esgotadas as tentativas: o controller apanha esta exceção e mostra uma mensagem ao utilizador.
         throw new GatewayUnavailableException(
                 "Não foi possível contactar a Gateway em " + host + ":" + port + "/" + name, lastError);
     }
 
-    /** Devolve a referência remota, fazendo lookup no RMI registry se ainda não existir. */
+    /**
+     * Devolve a referência remota, fazendo lookup se ainda não existir.
+     * synchronized: várias threads do Tomcat (uma por pedido HTTP) podem chamar isto ao mesmo tempo.
+     */
     private synchronized GatewayInterface gateway() throws RemoteException, NotBoundException {
         if (gateway == null) {
-            // lookup da Gateway no RMI registry (host, porto e nome vêm do application.properties).
+            // lookup: pede ao RMI registry (o "catálogo" de objetos remotos, porto 1099) o objeto com este nome.
             gateway = (GatewayInterface) LocateRegistry.getRegistry(host, port).lookup(name);
         }
         return gateway;
     }
 
+    /** Descarta a referência antiga para o próximo pedido fazer um lookup novo. */
     private synchronized void forgetGateway() {
         gateway = null;
     }

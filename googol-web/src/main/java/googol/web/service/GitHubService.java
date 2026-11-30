@@ -46,10 +46,12 @@ public class GitHubService {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubService.class);
 
+    // Endereços do GitHub: página de autorização, troca do code pelo token e API de pesquisa de código.
     private static final String AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
     private static final String TOKEN_URL = "https://github.com/login/oauth/access_token";
     private static final String SEARCH_CODE_URL = "https://api.github.com/search/code";
 
+    /** Cliente HTTP do Spring usado em todos os pedidos REST ao GitHub. */
     private final RestClient restClient;
     private final String clientId;
     private final String clientSecret;
@@ -67,13 +69,14 @@ public class GitHubService {
         this.redirectUri = redirectUri;
         this.apiVersion = apiVersion;
         this.results = results;
+        // Cliente HTTP do próprio Java, com limites de tempo para a página não ficar presa.
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
         factory.setReadTimeout(Duration.ofSeconds(20));
         this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 
-    /** true se o Client ID e o Client Secret estiverem configurados. */
+    /** true se o Client ID e o Client Secret estiverem configurados (variáveis GITHUB_CLIENT_ID e GITHUB_CLIENT_SECRET). */
     public boolean isConfigured() {
         return clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
     }
@@ -85,12 +88,13 @@ public class GitHubService {
      *              callback e assim confirmamos que a resposta é para este
      *              pedido (proteção contra CSRF)
      */
-    // OAuth passo 1: endereço da página de autorização do GitHub.
+    // OAuth passo 1: monta o endereço para onde o browser é enviado, para o utilizador autorizar o Googol.
     public String authorizationUrl(String state) {
-        // Não é pedido nenhum "scope": para pesquisar código público basta o
+        // Não é pedido nenhum "scope" (lista de permissões): para pesquisar código público basta o
         // utilizador estar autenticado.
         return UriComponentsBuilder.fromUriString(AUTHORIZE_URL)
                 .queryParam("client_id", clientId)
+                // redirect_uri: para onde o GitHub manda o browser de volta (o nosso /github/callback).
                 .queryParam("redirect_uri", redirectUri)
                 .queryParam("state", state)
                 .encode()
@@ -102,7 +106,8 @@ public class GitHubService {
      *
      * @throws GitHubException se o GitHub recusar o código ou não responder
      */
-    // OAuth passo 3: troca o code pelo access token (POST com client_id + client_secret).
+    // OAuth passo 3: o servidor (nunca o browser) troca o code temporário pelo access token,
+    // provando quem é com o client_id e o client_secret.
     public String exchangeCodeForToken(String code) {
         // Corpo em formato de formulário (application/x-www-form-urlencoded).
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
@@ -138,7 +143,7 @@ public class GitHubService {
      * @throws GitHubTokenExpiredException se o token já não for válido (é preciso autorizar de novo)
      * @throws GitHubException             noutros erros
      */
-    // OAuth passo 4: GET /search/code com o token; devolve os URLs dos 5 ficheiros.
+    // OAuth passo 4: pedido à API do GitHub (GET /search/code) em nome do utilizador, com o access token.
     public List<String> searchCode(String accessToken, String query) {
         try {
             Map<String, Object> response = restClient.get()
@@ -148,8 +153,9 @@ public class GitHubService {
                             .encode()
                             .build()
                             .toUri())
-                    // O token OAuth vai neste cabeçalho.
+                    // Bearer token: é assim que o access token é enviado ao GitHub em cada pedido.
                     .header("Authorization", "Bearer " + accessToken)
+                    // Formato da resposta e versão da API pedidos pelo GitHub.
                     .header("Accept", "application/vnd.github+json")
                     .header("X-GitHub-Api-Version", apiVersion)
                     .header("User-Agent", "Googol") // o GitHub exige um User-Agent
@@ -171,6 +177,7 @@ public class GitHubService {
             return urls;
         } catch (RestClientResponseException e) {
             log.warn("GitHub respondeu {}: {}", e.getStatusCode().value(), e.getResponseBodyAsString());
+            // 401 = token inválido ou expirado: o controller pede nova autorização.
             if (e.getStatusCode().value() == 401) {
                 throw new GitHubTokenExpiredException();
             }
