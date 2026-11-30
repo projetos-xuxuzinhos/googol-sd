@@ -57,8 +57,7 @@ mesmas da Gateway.
 - **Threads:** o Tomcat atende cada pedido HTTP numa thread do seu *pool*; o RMI
   executa `onStatsUpdate` numa thread própria quando a Gateway faz o callback; a
   thread `stats-resubscribe` renova a subscrição na Gateway.
-- **Sockets:** TCP 8080 (HTTP e WebSocket, que começa como pedido HTTP e é
-  "promovido"); TCP 1099 (registry RMI) e os portos dos objetos remotos; um porto
+- **Sockets:** TCP 8080 (HTTP e WebSocket); TCP 1099 (registry RMI) e os portos dos objetos remotos; um porto
   escolhido pelo sistema para o callback exportado pelo servidor Web; HTTPS (443)
   para o GitHub e o Groq.
 
@@ -136,11 +135,20 @@ Usa-se o **Groq** (alternativa equivalente, com plano gratuito) e o modelo
 `GET /analysis` por AJAX; o servidor reutiliza os resultados da sessão e faz
 `POST api.groq.com/openai/v1/chat/completions` com `Authorization: Bearer`,
 instruções de sistema e os termos, títulos, URLs e citações. O texto é lido de
-`choices[0].message.content`. Como o modelo raciocina antes de responder, envia-se
-`reasoning_effort: low` e um limite de tokens com folga. Erros (chave em falta, 401,
-404, sem rede) resultam numa mensagem no bloco, sem afetar a pesquisa.
+`choices[0].message.content`. Erros (chave em falta, 401, 404, sem rede) resultam numa mensagem no bloco, sem afetar a pesquisa.
 
-## 5. Testes
+## 5. Distribuição de tarefas
+
+A divisão seguiu as duas máquinas da demonstração:
+
+| Elemento | Responsabilidade |
+|---|---|
+| Daniela Ramos Dias (2024209417) | Máquina #2: servidor Web (MVC com Spring Boot e Thymeleaf, integração RMI, WebSockets, integrações REST com o GitHub e a IA) e barrel2 |
+| Diogo Filipe Samouco Silva (2024216734) | Máquina #1: Gateway, Downloader, barrel1 e cliente RMI, configuração da execução distribuída e testes em duas máquinas |
+
+Na prática, os dois elementos acompanharam o desenvolvimento de todos os componentes e realizaram os testes em conjunto.
+
+## 6. Testes
 
 Testes manuais num PC Windows e, depois, em duas máquinas com a distribuição da defesa (#1: Gateway, Downloader, barrel1, `ClientMenu`; #2: barrel2, servidor Web, browser):
 
@@ -155,11 +163,8 @@ Testes manuais num PC Windows e, depois, em duas máquinas com a distribuição 
 | 7 | Dois separadores abertos | Ambos atualizados em simultâneo | Pass |
 | 8 | Gateway desligada e religada | Aviso e retoma automática | Pass |
 | 9 | Os 2 Barrels após indexação | Mesmo número de palavras (replicação mantida) | Pass |
-| 10 | Análise por IA | Parágrafo em português; chave em falta e modelo indisponível (404) explicados no bloco | Pass |
+| 10 | Análise por IA | Parágrafo em português; erros explicados no bloco | Pass |
 | 11 | GitHub: 1.º clique | Autorização no GitHub, 5 ficheiros enviados e depois devolvidos nas pesquisas | Pass |
 | 12 | GitHub: 2.º clique | Sem nova autorização; "0 novos, 5 já conhecidos" | Pass |
 | 13 | Contador após o botão do GitHub | Inalterado (a pesquisa não é repetida) | Pass |
-| 14 | Execução em duas máquinas | Barrels das duas máquinas visíveis e iguais; URL indexado no site (#2) descarregado na #1; pesquisa na consola (#1) refletida no site sem refrescar; análise e GitHub a funcionar; barrel2 religado sem afetar as pesquisas | Pass |
-
-O callback e o relay WebSocket foram ainda testados isoladamente contra a Gateway
-real, confirmando que só é enviada uma mensagem por alteração.
+| 14 | Execução em duas máquinas | Barrels das duas máquinas iguais; URL indexado no site (#2) descarregado na #1; pesquisa na consola (#1) refletida no site; IA e GitHub a funcionar | Pass |
