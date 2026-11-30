@@ -7,7 +7,7 @@
 | Daniela Ramos Dias | 2024209417 |
 | Diogo Filipe Samouco Silva | 2024216734 |
 
-As instruções de instalação e execução estão no `README.md`. O código está
+As instruções de instalação e execução estão no `README_meta2.md`. O código está
 documentado em Javadoc (em português).
 
 ---
