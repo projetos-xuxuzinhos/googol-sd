@@ -86,8 +86,8 @@ O Groq tem plano gratuito e usa exatamente a API "chat completions" da OpenAI.
    | Campo | Valor |
    |---|---|
    | Application name | `Googol` |
-   | Homepage URL | `http://localhost:8080` |
-   | Authorization callback URL | `http://localhost:8080/github/callback` |
+   | Homepage URL | `https://localhost:8443` |
+   | Authorization callback URL | `https://localhost:8443/github/callback` |
 
 3. **Register application**; copiar o **Client ID** e, em **Generate a new client
    secret**, o **Client Secret** (só é mostrado uma vez).
@@ -144,10 +144,13 @@ vazio; para manter os dados já indexados, arrancar **sem** `--reset`.
 | Linux / macOS | `./mvnw spring-boot:run` |
 
 O primeiro arranque demora alguns minutos (descarrega o Maven e o Spring Boot).
-Está pronto quando aparecer `Tomcat started on port 8080`.
+Está pronto quando aparecer `Tomcat started on port 8443 (https)`.
 
-**3. Abrir <http://localhost:8080>** no browser. Por cima das estatísticas deve
-aparecer "● Atualizado em tempo real".
+**3. Abrir <https://localhost:8443>** no browser (atenção: **https** e porto
+**8443**). Na primeira visita o browser avisa que a ligação não é privada, porque o
+certificado é autoassinado (secção 5.1): carregar em **Avançadas** →
+**Continuar para localhost**. Por cima das estatísticas deve aparecer
+"● Atualizado em tempo real".
 
 > A ordem entre a Meta 1 e o servidor Web não é obrigatória: se o site arrancar
 > primeiro, mostra "Gateway indisponível" e liga-se sozinho quando a Gateway
@@ -168,14 +171,30 @@ o `java -jar`, ou passar opções na linha de comandos, por exemplo
 
 | Chave | Valor por omissão | Significado |
 |---|---|---|
-| `server.port` | `8080` | Porto HTTP do site |
+| `server.port` | `8443` | Porto do site (HTTPS) |
+| `server.ssl.*` | `keystore.p12` / `googol123` | Certificado do HTTPS (secção 5.1) |
 | `googol.gateway.host` / `.port` / `.name` | `localhost` / `1099` / `googol-gateway` | Onde está a Gateway (igual ao `config.properties` da Meta 1) |
 | `googol.rmi.hostname` | `localhost` | IP **desta** máquina: a Gateway usa-o para enviar as estatísticas por callback RMI |
 | `googol.stats.resubscribe.ms` | `3000` | De quanto em quanto tempo o site confirma a subscrição das estatísticas na Gateway |
 | `googol.ai.url` / `.model` / `.reasoning-effort` | Groq / `openai/gpt-oss-20b` / `low` | Serviço de IA (formato OpenAI "chat completions") |
-| `googol.github.redirect-uri` | `http://localhost:8080/github/callback` | Tem de ser igual ao *callback URL* da OAuth App |
+| `googol.github.redirect-uri` | `https://localhost:8443/github/callback` | Tem de ser igual ao *callback URL* da OAuth App |
 | `googol.github.api-version` | `2026-03-10` | Versão da API REST do GitHub |
 | `googol.github.results` | `5` | Quantos ficheiros do GitHub indexar por pedido |
+
+### 5.1 HTTPS
+
+O site é servido apenas por **HTTPS** (porto 8443); as estatísticas em tempo real
+usam WebSockets seguros (`wss://`). O certificado está em
+`src/main/resources/keystore.p12` (palavra-passe `googol123`). É **autoassinado**
+(não foi emitido por uma autoridade de certificação), por isso o browser mostra um
+aviso na primeira visita, que se ignora com **Avançadas → Continuar**. Inclui como
+nomes válidos `localhost`, `127.0.0.1`, `172.20.10.2` e `172.20.10.3`.
+
+Para criar um certificado novo (por exemplo, com outros IPs), dentro de
+`googol-web\src\main\resources`, apagar o `keystore.p12` e executar:
+```
+keytool -genkeypair -alias googol -keyalg RSA -keysize 2048 -validity 3650 -storetype PKCS12 -keystore keystore.p12 -storepass googol123 -keypass googol123 -dname "CN=localhost, OU=Googol, O=Universidade de Coimbra, C=PT" -ext "SAN=dns:localhost,ip:127.0.0.1,ip:172.20.10.2,ip:172.20.10.3"
+```
 
 ## 6. Executar em duas máquinas
 
@@ -217,7 +236,9 @@ dessa máquina (rede **Privada**), como na Meta 1.
 |---|---|
 | `mvnw.cmd : The term 'mvnw.cmd' is not recognized` | No PowerShell é preciso `.\` antes: `.\mvnw.cmd spring-boot:run` |
 | `JAVA_HOME not found` ao correr o `mvnw` | Variável `JAVA_HOME` não definida (instalar o JDK com a opção "Set JAVA_HOME") |
-| `Port 8080 was already in use` | Já há um servidor Web aberto noutra janela; fechá-lo (Ctrl+C) |
+| `Port 8443 was already in use` | Já há um servidor Web aberto noutra janela; fechá-lo (Ctrl+C) |
+| O browser diz "A ligação não é privada" / "Not secure" | Normal: certificado autoassinado. **Avançadas → Continuar** (secção 5.1) |
+| A página não abre em `http://localhost:8080` | O site agora só funciona por HTTPS: <https://localhost:8443> |
 | "Não foi possível contactar a Gateway..." | A Gateway não está a correr, ou `googol.gateway.*` errado |
 | Estatísticas não se atualizam sozinhas (com duas máquinas) | `googol.rmi.hostname` errado ou Firewall a bloquear o Java (secção 6) |
 | Análise: "falta configurar a chave..." | `GROQ_API_KEY` não chegou ao terminal do site (secção 3.3) |
