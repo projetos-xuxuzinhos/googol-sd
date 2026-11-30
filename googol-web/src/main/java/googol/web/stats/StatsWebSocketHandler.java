@@ -22,6 +22,7 @@ public class StatsWebSocketHandler extends TextWebSocketHandler {
     }
 
     @Override
+    // Chamado quando um browser abre o WebSocket /ws/stats.
     public void afterConnectionEstablished(WebSocketSession session) {
         relay.addSession(session);
     }

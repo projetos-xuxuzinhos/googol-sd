@@ -66,6 +66,7 @@ public class GitHubController {
             }
         }
         // Ainda sem token: guardar o pedido e mandar o utilizador autorizar no GitHub.
+        // state aleatório (proteção CSRF); a seguir redireciona o browser para o GitHub (OAuth passo 1).
         String state = UUID.randomUUID().toString();
         session.setAttribute(STATE, state);
         session.setAttribute(PENDING_QUERY, query.trim());
@@ -74,6 +75,7 @@ public class GitHubController {
     }
 
     /** GET /github/callback — o GitHub devolve aqui o utilizador depois da autorização. */
+    // OAuth passo 2: o GitHub devolve aqui o browser, com code e state.
     @GetMapping("/github/callback")
     public String callback(@RequestParam(name = "code", required = false) String code,
                            @RequestParam(name = "state", required = false) String state,
@@ -92,10 +94,12 @@ public class GitHubController {
             redirect.addFlashAttribute("aviso", "A autorização no GitHub foi cancelada.");
         } else if (code == null || state == null || !state.equals(expectedState)) {
             // state diferente do que foi gerado: o pedido não veio do nosso botão
+            // state diferente do gerado: pedido recusado (proteção CSRF).
             redirect.addFlashAttribute("erro", "Resposta do GitHub inválida (state não corresponde). Tente de novo.");
         } else {
             try {
                 String token = gitHubService.exchangeCodeForToken(code);
+                // O token fica na sessão HTTP do utilizador: não é preciso autorizar outra vez.
                 session.setAttribute(TOKEN, token);
                 if (query != null) {
                     indexFromGitHub(token, query, redirect);
@@ -117,6 +121,7 @@ public class GitHubController {
             }
             int accepted = 0;
             for (String url : urls) {
+                // Cada ficheiro do GitHub é enviado à Gateway por RMI, como uma indexação manual.
                 if (gatewayService.indexURL(url)) {
                     accepted++;
                 }

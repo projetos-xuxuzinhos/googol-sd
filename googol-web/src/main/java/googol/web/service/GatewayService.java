@@ -27,6 +27,7 @@ import java.util.List;
  * <p>
  * Os controllers nunca falam com o RMI diretamente: usam sempre esta classe.
  */
+// Cliente RMI da Gateway: o servidor Web usa a mesma GatewayInterface que o ClientMenu.
 @Service
 public class GatewayService {
 
@@ -89,6 +90,7 @@ public class GatewayService {
      * estatísticas sempre que mudarem. A Gateway ignora subscrições repetidas,
      * por isso pode ser chamado periodicamente sem efeitos secundários.
      */
+    // Regista o callback das estatísticas na Gateway (usado pelo StatsRelay).
     public void subscribeStats(StatsCallback callback) {
         call(g -> {
             g.subscribeStats(callback);
@@ -118,6 +120,7 @@ public class GatewayService {
      * Executa uma chamada remota com uma nova tentativa: se falhar, esquece a
      * referência antiga, faz {@code lookup} outra vez e repete.
      */
+    // Ponto único das chamadas remotas: RemoteException → novo lookup e nova tentativa.
     private <T> T call(RemoteCall<T> remoteCall) {
         Exception lastError = null;
         for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -135,6 +138,7 @@ public class GatewayService {
     /** Devolve a referência remota, fazendo lookup no RMI registry se ainda não existir. */
     private synchronized GatewayInterface gateway() throws RemoteException, NotBoundException {
         if (gateway == null) {
+            // lookup da Gateway no RMI registry (host, porto e nome vêm do application.properties).
             gateway = (GatewayInterface) LocateRegistry.getRegistry(host, port).lookup(name);
         }
         return gateway;

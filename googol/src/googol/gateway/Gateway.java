@@ -369,6 +369,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
      * Recalcula as estatísticas e envia-as aos subscritores <b>apenas se
      * mudaram desde o último envio (requisito: sem refrescamento periódico).
      */
+    // Só envia as estatísticas (callback) se mudaram: é isto que o site recebe por RMI.
     private void refreshAndPush() {
         SystemStats stats = buildStats();
         if (stats.equals(lastStats)) {
@@ -382,6 +383,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
 
     private void sendStats(StatsCallback callback, SystemStats stats) {
         try {
+            // Invocação remota do callback no cliente (ClientMenu ou servidor Web).
             callback.onStatsUpdate(stats);
         } catch (RemoteException e) {
             subscribers.remove(callback); // o cliente já não existe

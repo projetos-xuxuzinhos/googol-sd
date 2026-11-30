@@ -39,6 +39,7 @@ public class SearchController {
     }
 
     /** GET /search — página de resultados. */
+    // Funcionalidades 3 e 4: a ordem por relevância e os 10 por página vêm da Gateway/Barrels.
     @GetMapping("/search")
     public String search(@RequestParam(name = "q", defaultValue = "") String query,
                          @RequestParam(name = "page", defaultValue = "0") int page,
@@ -54,6 +55,7 @@ public class SearchController {
             SearchPage results = null;
             // Ao voltar de outra ação (ex.: indexar ficheiros do GitHub), reutiliza os
             // resultados guardados na sessão, se forem desta pesquisa e desta página.
+            // Ao voltar do GitHub reutiliza os resultados, para a pesquisa não contar 2 vezes.
             if (model.containsAttribute(REUSE_RESULTS)
                     && session.getAttribute(LAST_SEARCH) instanceof LastSearch last
                     && last.query().equals(query.trim()) && last.page() == pageNumber) {
@@ -74,6 +76,7 @@ public class SearchController {
      * GET /backlinks — lista das páginas que apontam para {@code url}.
      * Os parâmetros {@code q} e {@code page} só servem para o link "voltar à pesquisa".
      */
+    // Funcionalidade 5: páginas com ligação para um resultado.
     @GetMapping("/backlinks")
     public String backlinks(@RequestParam("url") String url,
                             @RequestParam(name = "q", defaultValue = "") String query,

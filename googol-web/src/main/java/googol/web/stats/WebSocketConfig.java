@@ -24,6 +24,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
+        // Endereço do WebSocket: wss://localhost:8443/ws/stats (wss por causa do HTTPS).
         registry.addHandler(handler, "/ws/stats");
     }
 }

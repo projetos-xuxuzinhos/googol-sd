@@ -19,6 +19,7 @@
     <p th:if="${erro}" class="msg erro" th:text="${erro}">erro</p>
 
     <!-- Integração com o GitHub (OAuth 2.0 + /search/code) -->
+    <!-- Botão do GitHub: inicia o OAuth 2.0 (GitHubController) -->
     <form th:if="${resultados}" th:action="@{/github/index}" method="post" class="github">
         <input type="hidden" name="q" th:value="${q}">
         <input type="hidden" name="page" th:value="${pagina}">
@@ -74,6 +75,7 @@
         const q = /*[[${q}]]*/ '';
         const pagina = /*[[${pagina}]]*/ 0;
 
+        // AJAX: pede a análise por IA sem recarregar a página.
         fetch('/analysis?q=' + encodeURIComponent(q) + '&page=' + pagina)
             .then(function (resposta) { return resposta.text(); })
             .then(function (texto) {

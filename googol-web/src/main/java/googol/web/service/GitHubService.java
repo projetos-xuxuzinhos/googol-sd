@@ -85,6 +85,7 @@ public class GitHubService {
      *              callback e assim confirmamos que a resposta é para este
      *              pedido (proteção contra CSRF)
      */
+    // OAuth passo 1: endereço da página de autorização do GitHub.
     public String authorizationUrl(String state) {
         // Não é pedido nenhum "scope": para pesquisar código público basta o
         // utilizador estar autenticado.
@@ -101,6 +102,7 @@ public class GitHubService {
      *
      * @throws GitHubException se o GitHub recusar o código ou não responder
      */
+    // OAuth passo 3: troca o code pelo access token (POST com client_id + client_secret).
     public String exchangeCodeForToken(String code) {
         // Corpo em formato de formulário (application/x-www-form-urlencoded).
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
@@ -136,6 +138,7 @@ public class GitHubService {
      * @throws GitHubTokenExpiredException se o token já não for válido (é preciso autorizar de novo)
      * @throws GitHubException             noutros erros
      */
+    // OAuth passo 4: GET /search/code com o token; devolve os URLs dos 5 ficheiros.
     public List<String> searchCode(String accessToken, String query) {
         try {
             Map<String, Object> response = restClient.get()
@@ -145,6 +148,7 @@ public class GitHubService {
                             .encode()
                             .build()
                             .toUri())
+                    // O token OAuth vai neste cabeçalho.
                     .header("Authorization", "Bearer " + accessToken)
                     .header("Accept", "application/vnd.github+json")
                     .header("X-GitHub-Api-Version", apiVersion)
