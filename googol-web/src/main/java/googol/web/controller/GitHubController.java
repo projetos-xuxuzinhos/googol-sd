@@ -32,7 +32,7 @@ import java.util.UUID;
 @Controller
 public class GitHubController {
 
-    // atributos guardados na sessão HTTP de cada utilizador
+    // Atributos guardados na sessão HTTP de cada utilizador (memória que o servidor guarda por utilizador).
     private static final String TOKEN = "github.token";
     private static final String STATE = "github.state";
     private static final String PENDING_QUERY = "github.pendingQuery";
@@ -57,6 +57,7 @@ public class GitHubController {
                     + "ambiente GITHUB_CLIENT_ID e GITHUB_CLIENT_SECRET.");
             return backToSearch(query, page, redirect);
         }
+        // Já há token na sessão: vai diretamente ao GitHub, sem pedir autorização outra vez.
         if (session.getAttribute(TOKEN) instanceof String token) {
             try {
                 indexFromGitHub(token, query, redirect);
@@ -65,8 +66,9 @@ public class GitHubController {
                 session.removeAttribute(TOKEN); // token inválido: pede-se nova autorização abaixo
             }
         }
-        // Ainda sem token: guardar o pedido e mandar o utilizador autorizar no GitHub.
-        // state aleatório (proteção CSRF); a seguir redireciona o browser para o GitHub (OAuth passo 1).
+        // Ainda sem token: guarda a pesquisa na sessão e manda o browser autorizar no GitHub (OAuth passo 1).
+        // O state é um valor aleatório que o GitHub devolve no fim: se não for igual, o pedido é recusado
+        // (proteção CSRF, contra respostas falsificadas).
         String state = UUID.randomUUID().toString();
         session.setAttribute(STATE, state);
         session.setAttribute(PENDING_QUERY, query.trim());
@@ -75,7 +77,7 @@ public class GitHubController {
     }
 
     /** GET /github/callback — o GitHub devolve aqui o utilizador depois da autorização. */
-    // OAuth passo 2: o GitHub devolve aqui o browser, com code e state.
+    // OAuth passo 2: depois de o utilizador autorizar, o GitHub devolve aqui o browser com code e state.
     @GetMapping("/github/callback")
     public String callback(@RequestParam(name = "code", required = false) String code,
                            @RequestParam(name = "state", required = false) String state,
@@ -93,13 +95,13 @@ public class GitHubController {
             // por exemplo, o utilizador carregou em "Cancel" no GitHub
             redirect.addFlashAttribute("aviso", "A autorização no GitHub foi cancelada.");
         } else if (code == null || state == null || !state.equals(expectedState)) {
-            // state diferente do que foi gerado: o pedido não veio do nosso botão
-            // state diferente do gerado: pedido recusado (proteção CSRF).
+            // state diferente do gerado: a resposta não veio do nosso pedido (proteção CSRF).
             redirect.addFlashAttribute("erro", "Resposta do GitHub inválida (state não corresponde). Tente de novo.");
         } else {
             try {
+                // OAuth passo 3 (no GitHubService): troca o code pelo access token.
                 String token = gitHubService.exchangeCodeForToken(code);
-                // O token fica na sessão HTTP do utilizador: não é preciso autorizar outra vez.
+                // O token fica na sessão HTTP do utilizador: nos pedidos seguintes não é preciso autorizar outra vez.
                 session.setAttribute(TOKEN, token);
                 if (query != null) {
                     indexFromGitHub(token, query, redirect);
@@ -114,6 +116,7 @@ public class GitHubController {
     /** Pesquisa os ficheiros no GitHub e pede à Gateway para os indexar. */
     private void indexFromGitHub(String token, String query, RedirectAttributes redirect) {
         try {
+            // OAuth passo 4 (no GitHubService): pesquisa os 5 ficheiros no /search/code.
             List<String> urls = gitHubService.searchCode(token, query);
             if (urls.isEmpty()) {
                 redirect.addFlashAttribute("aviso", "O GitHub não encontrou ficheiros com \"" + query + "\".");
@@ -130,6 +133,7 @@ public class GitHubController {
                     + accepted + " novos, " + (urls.size() - accepted) + " já conhecidos).");
             redirect.addFlashAttribute("githubUrls", urls);
         } catch (GitHubTokenExpiredException e) {
+            // Token expirado: passa a exceção a quem chamou, que pede nova autorização.
             throw e;
         } catch (GitHubException | GatewayUnavailableException e) {
             redirect.addFlashAttribute("erro", e.getMessage());
