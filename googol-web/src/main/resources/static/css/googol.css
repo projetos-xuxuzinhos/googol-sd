@@ -1,5 +1,8 @@
 /* Estilo simples comum a todas as páginas do Googol */
-body { font-family: system-ui, Arial, sans-serif; margin: 0; color: #202124; }
+/* O site usa sempre o tema claro: sem isto, um telemóvel em modo escuro pinta o
+   texto dos botões e das caixas de texto de branco (ilegível sobre fundo claro). */
+:root { color-scheme: light; }
+body { font-family: system-ui, Arial, sans-serif; margin: 0; color: #202124; background: #ffffff; }
 main { max-width: 820px; padding: 0 24px 40px; }
 
 .cabecalho { display: flex; align-items: center; gap: 24px; padding: 16px 24px;
@@ -7,9 +10,13 @@ main { max-width: 820px; padding: 0 24px 40px; }
 .logo { font-size: 28px; font-weight: bold; color: #1a0dab; text-decoration: none; }
 .pesquisa, .linha { display: flex; gap: 8px; flex: 1; max-width: 600px; }
 input[type=text] { flex: 1; padding: 8px 12px; font-size: 15px;
-                   border: 1px solid #c0c0c0; border-radius: 20px; }
+                   border: 1px solid #c0c0c0; border-radius: 20px;
+                   color: #202124; background: #ffffff; }
+/* Cores e aspeto definidos explicitamente: o Safari do iPhone aplica o seu
+   próprio estilo aos botões se a página não o fizer. */
 button { padding: 8px 16px; font-size: 15px; border: 1px solid #c0c0c0;
-         border-radius: 20px; background: #f8f9fa; cursor: pointer; }
+         border-radius: 20px; background: #f8f9fa; color: #202124; cursor: pointer;
+         -webkit-appearance: none; appearance: none; }
 button:hover { background: #eceff1; }
 
 .msg { padding: 10px 14px; border-radius: 6px; }
@@ -35,3 +42,33 @@ th, td { border: 1px solid #d0d0d0; padding: 6px 12px; text-align: left; }
 .analise p { white-space: pre-wrap; line-height: 1.45; }
 
 .github { margin: 12px 0; }
+
+/* ------------------------------------------------------------------
+   Ecrãs pequenos (smartphone / tablet) — extra
+   ------------------------------------------------------------------ */
+
+/* URLs compridos (resultados, backlinks, ficheiros do GitHub) partem a
+   linha em vez de saírem para fora do ecrã. */
+main a, main li, .citacao { overflow-wrap: anywhere; }
+
+/* A tabela dos Barrels pode deslizar para o lado dentro do seu bloco,
+   sem alargar a página toda. */
+#estatisticas { overflow-x: auto; }
+
+@media (max-width: 640px) {
+    /* Cabeçalho: logótipo por cima e caixa de pesquisa a toda a largura. */
+    .cabecalho { flex-direction: column; align-items: stretch; gap: 12px; padding: 12px 16px; }
+    .logo { text-align: center; }
+    .pesquisa, .linha { max-width: none; }
+
+    main { padding: 0 16px 32px; }
+
+    /* Letra e botões um pouco maiores para o dedo; 16px evita que o
+       iPhone faça zoom automático ao tocar na caixa de texto. */
+    input[type=text], button { font-size: 16px; padding: 10px 14px; }
+    .github button { width: 100%; }
+
+    th, td { padding: 6px 8px; font-size: 14px; }
+    .titulo { font-size: 17px; }
+    .paginacao { justify-content: space-between; }
+}

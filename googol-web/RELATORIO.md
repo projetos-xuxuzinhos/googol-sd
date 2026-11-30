@@ -168,3 +168,5 @@ Testes manuais num PC Windows e, depois, em duas máquinas com a distribuição 
 | 12 | GitHub: 2.º clique | Sem nova autorização; "0 novos, 5 já conhecidos" | Pass |
 | 13 | Contador após o botão do GitHub | Inalterado (a pesquisa não é repetida) | Pass |
 | 14 | Execução em duas máquinas | Barrels das duas máquinas iguais; URL indexado no site (#2) descarregado na #1; pesquisa na consola (#1) refletida no site; IA e GitHub a funcionar | Pass |
+| 15 | HTTPS (extra): site em `https://localhost:8443` | Páginas, `wss`, IA e OAuth do GitHub a funcionar por HTTPS | Pass |
+| 16 | Smartphone (extra): iPhone na mesma rede, `https://<IP>:8443` | Página adaptada ao ecrã; pesquisa, backlinks, IA, indexação e tempo real a funcionar | Pass |

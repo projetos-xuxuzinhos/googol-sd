@@ -230,6 +230,23 @@ dessa máquina (rede **Privada**), como na Meta 1.
 6. **Análise por IA:** aparece no topo da página de resultados alguns segundos
    depois de a página abrir.
 
+### 7.1 Num smartphone ou tablet
+
+As páginas adaptam-se a ecrãs pequenos (cabeçalho em coluna, botões maiores,
+URLs compridos partidos em várias linhas).
+
+1. Ligar o telemóvel/tablet à **mesma rede** que a máquina do servidor Web (por
+   exemplo, o mesmo hotspot).
+2. Ver o IP da máquina do servidor Web com `ipconfig` (ex.: `172.20.10.2`).
+3. No browser do telemóvel, abrir `https://<IP>:8443` (ex.: <https://172.20.10.2:8443>)
+   e aceitar o aviso do certificado (**Avançadas → Continuar**).
+
+Indexar, pesquisar, backlinks, estatísticas em tempo real e análise por IA
+funcionam. **O botão do GitHub não funciona no telemóvel**: o GitHub só aceita
+devolver o utilizador ao *callback URL* registado (`https://localhost:8443/...`),
+e no telemóvel `localhost` é o próprio telemóvel. Essa funcionalidade usa-se no
+browser da máquina do servidor Web.
+
 ## 8. Resolução de problemas
 
 | Sintoma | Causa provável |
@@ -248,4 +265,5 @@ dessa máquina (rede **Privada**), como na Meta 1.
 | GitHub mostra um erro sobre `redirect_uri` | O *callback URL* da OAuth App não é igual a `googol.github.redirect-uri` |
 | GitHub: "...limite de pedidos atingido" | A pesquisa de código do GitHub aceita poucos pedidos por minuto; esperar um minuto |
 | Os ficheiros do GitHub não aparecem nas pesquisas | Não há nenhum Downloader ligado, ou ainda não foram descarregados (esperar uns segundos) |
+| O telemóvel não abre `https://<IP>:8443` | Telemóvel noutra rede, IP errado, ou Firewall a bloquear o Java no PC do servidor Web (rede **Privada**) |
 | Pesquisas muito lentas, Barrels demoram a arrancar | Índice demasiado grande (Downloader ligado muito tempo); recomeçar com `--reset` |
