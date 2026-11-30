@@ -47,6 +47,7 @@
 
         function ligar() {
             const protocolo = location.protocol === 'https:' ? 'wss://' : 'ws://';
+            // Abre o WebSocket (wss com HTTPS); cada mensagem substitui o bloco das estatísticas.
             const ws = new WebSocket(protocolo + location.host + '/ws/stats');
 
             ws.onopen = function () {

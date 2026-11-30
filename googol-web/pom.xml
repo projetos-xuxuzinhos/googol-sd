@@ -68,6 +68,7 @@
 			-->
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
+				<!-- Reutiliza o googol.common da Meta 1 (interfaces RMI) sem copiar código -->
 				<artifactId>build-helper-maven-plugin</artifactId>
 				<version>3.6.0</version>
 				<executions>

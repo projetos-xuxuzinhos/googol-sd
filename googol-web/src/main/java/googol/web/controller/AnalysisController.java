@@ -25,6 +25,7 @@ public class AnalysisController {
     }
 
     /** GET /analysis?q=termos&amp;page=N — devolve o texto da análise. */
+    // Endpoint AJAX: chamado pelo browser depois de a página de resultados abrir.
     @GetMapping(value = "/analysis", produces = "text/plain;charset=UTF-8")
     @ResponseBody
     public String analysis(@RequestParam("q") String query,

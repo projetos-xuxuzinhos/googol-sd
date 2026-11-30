@@ -83,11 +83,13 @@ public class AiAnalysisService {
      * @return o texto da análise, ou uma mensagem a explicar porque não foi possível
      */
     public String analyse(String query, SearchPage results) {
+        // A chave vem da variável de ambiente GROQ_API_KEY (nunca está no código).
         if (apiKey == null || apiKey.isBlank()) {
             return "Análise indisponível: falta configurar a chave do serviço de IA (variável de ambiente GROQ_API_KEY).";
         }
 
         // Corpo do pedido, no formato "chat completions" da OpenAI.
+        // Corpo JSON no formato "chat completions" da OpenAI: modelo, instruções, termos e resultados.
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("temperature", 0.3);
@@ -102,6 +104,7 @@ public class AiAnalysisService {
                 Map.of("role", "user", "content", buildUserPrompt(query, results))));
 
         try {
+            // Pedido REST feito à mão: POST com "Authorization: Bearer <chave>" (sem SDK).
             Map<String, Object> response = restClient.post()
                     .uri(url)
                     .header("Authorization", "Bearer " + apiKey) // autenticação por chave (Bearer token)
@@ -140,6 +143,7 @@ public class AiAnalysisService {
     }
 
     /** Lê {@code choices[0].message.content} da resposta JSON. */
+    // O texto gerado vem em choices[0].message.content.
     private static String extractContent(Map<String, Object> response) {
         if (response != null
                 && response.get("choices") instanceof List<?> choices

@@ -25,6 +25,7 @@ public class IndexController {
     }
 
     /** POST /index-url — pede a indexação do URL escrito no formulário. */
+    // Funcionalidade 1: indexar URL (Post/Redirect/Get: F5 não reenvia o formulário).
     @PostMapping("/index-url")
     public String indexURL(@RequestParam("url") String url, RedirectAttributes redirect) {
         String clean = url.trim();

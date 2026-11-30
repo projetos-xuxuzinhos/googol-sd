@@ -49,6 +49,7 @@ import java.util.concurrent.TimeUnit;
  * Se a Gateway deixar de responder, os browsers recebem um aviso; quando ela
  * voltar, recebem as estatísticas atuais.
  */
+// Ponte callback RMI (Gateway) → WebSocket (browsers): server push das estatísticas.
 @Component
 public class StatsRelay implements InitializingBean, DisposableBean {
 
@@ -98,8 +99,11 @@ public class StatsRelay implements InitializingBean, DisposableBean {
     public void afterPropertiesSet() throws RemoteException {
         // Endereço que vai dentro da referência remota do callback: é a este
         // endereço que a Gateway se liga para chamar onStatsUpdate.
+        // IP que a Gateway usa para nos contactar; com 2 máquinas tem de ser o IP desta máquina.
         System.setProperty("java.rmi.server.hostname", rmiHostname);
+        // Exporta o callback: passa a ser um objeto remoto que a Gateway pode invocar.
         UnicastRemoteObject.exportObject(receiver, 0); // 0 = porto escolhido pelo sistema
+        // Renova a subscrição de 3 em 3 s (caso a Gateway reinicie). Não é polling das estatísticas.
         scheduler.scheduleWithFixedDelay(this::subscribeOnce, 0, resubscribeMs, TimeUnit.MILLISECONDS);
     }
 
@@ -126,6 +130,7 @@ public class StatsRelay implements InitializingBean, DisposableBean {
     /** Objeto remoto chamado pela Gateway sempre que as estatísticas mudam. */
     private class Receiver implements StatsCallback {
         @Override
+        // Método invocado PELA GATEWAY (callback RMI) sempre que as estatísticas mudam.
         public void onStatsUpdate(SystemStats stats) {
             gatewayDown = false;
             publish(stats, null);
@@ -155,6 +160,7 @@ public class StatsRelay implements InitializingBean, DisposableBean {
     // ------------------------------------------------------------------
 
     /** Um browser ligou-se: guarda a sessão e envia-lhe já o estado atual. */
+    // Browser novo no WebSocket: recebe logo o último estado.
     public void addSession(WebSocketSession session) {
         // O decorator torna o envio seguro quando várias threads enviam ao mesmo
         // tempo para a mesma sessão (a do callback RMI e a da ligação nova).
@@ -179,6 +185,7 @@ public class StatsRelay implements InitializingBean, DisposableBean {
      */
     private synchronized void publish(SystemStats stats, String error) {
         String html = render(stats, error);
+        // Só envia aos browsers se algo mudou.
         if (html.equals(lastHtml)) {
             return;
         }
@@ -191,6 +198,7 @@ public class StatsRelay implements InitializingBean, DisposableBean {
     private void send(WebSocketSession session, String html) {
         try {
             if (session.isOpen()) {
+                // Envio (push) por WebSocket para o browser.
                 session.sendMessage(new TextMessage(html));
             } else {
                 sessions.remove(session.getId());
@@ -208,6 +216,7 @@ public class StatsRelay implements InitializingBean, DisposableBean {
         Context context = new Context(Locale.of("pt", "PT"));
         context.setVariable("stats", stats);
         context.setVariable("statsErro", error);
+        // HTML gerado com o mesmo fragmento Thymeleaf da página inicial (View do MVC).
         return templateEngine.process("fragments/estatisticas", Set.of("estatisticas"), context);
     }
 }

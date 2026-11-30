@@ -29,6 +29,7 @@ public class HomeController {
      * Aqui as estatísticas são lidas uma vez, para a página já abrir preenchida.
      * A partir daí, as atualizações chegam por WebSocket (ver {@code googol.web.stats}).
      */
+    // MVC: Controller → Model ("stats") → View index.html.
     @GetMapping("/")
     public String home(Model model) {
         try {
