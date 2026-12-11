@@ -45,6 +45,7 @@ mesmas da Gateway.
 |---|---|
 | `GET /` | Página inicial: indexar URL e estatísticas |
 | `POST /index-url` | 1 — indexar URL (padrão *Post/Redirect/Get*) |
+| — | 2 — indexação iterativa: feita pelos Downloaders da Meta 1, que tiram URLs da fila da Gateway e lá juntam as ligações encontradas; o site só acrescenta URLs à fila |
 | `GET /search?q=&page=` | 3 e 4 — pesquisa, 10 resultados por página, por relevância |
 | `GET /backlinks?url=` | 5 — páginas com ligação para um resultado |
 | `GET /analysis` (AJAX) | Análise por IA |
@@ -82,6 +83,8 @@ Barrels; a aplicação Web apenas apresenta a `SearchPage` recebida.
 A Gateway já enviava as estatísticas aos clientes por **callback RMI**, apenas
 quando mudavam (compara com as últimas enviadas). O servidor Web aproveita esse
 mecanismo:
+
+As estatísticas, mostradas na página inicial, são as pedidas no enunciado e chegam num único objeto `SystemStats`: as 10 pesquisas mais comuns (com o número de vezes), os Barrels ativos com o número de palavras do índice de cada um e o tempo médio de resposta a pesquisas de cada Barrel, medido pela Gateway em décimas de segundo.
 
 1. Ao arrancar, o `StatsRelay` define `java.rmi.server.hostname`
    (`googol.rmi.hostname`), exporta um objeto `StatsCallback` com
@@ -172,3 +175,4 @@ Testes manuais num PC Windows e, depois, em duas máquinas com a distribuição 
 | 14 | Execução em duas máquinas | Barrels das duas máquinas iguais; URL indexado no site (#2) descarregado na #1; pesquisa na consola (#1) refletida no site; IA e GitHub a funcionar | Pass |
 | 15 | HTTPS (extra): site em `https://localhost:8443` | Páginas, `wss`, IA e OAuth do GitHub a funcionar por HTTPS | Pass |
 | 16 | Smartphone (extra): iPhone na mesma rede, `https://<IP>:8443` | Página adaptada ao ecrã; pesquisa, backlinks, IA, indexação e tempo real a funcionar | Pass |
+| 17 | Várias pesquisas no site | Tempo médio de cada Barrel atualizado sem refrescar, em décimas de segundo | Pass |
