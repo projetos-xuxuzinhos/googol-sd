@@ -53,6 +53,8 @@ public class ClientMenu {
             // IP desta máquina: a Gateway usa-o para enviar as estatísticas (callback).
             System.setProperty("java.rmi.server.hostname", config.get("rmi.hostname"));
             Console console = System.console();
+            // A consola do sistema lê os acentos corretamente; se não houver consola (ex.: a
+            // correr dentro do IntelliJ), lê-se diretamente do System.in.
             BufferedReader in = new BufferedReader(console != null ? console.reader() : new InputStreamReader(System.in));
             Client client = new Client(config);
             new ClientMenu(client, in).run();
@@ -139,6 +141,7 @@ public class ClientMenu {
         if (line == null || line.isBlank()) {
             return;
         }
+        // \\s+ = um ou mais espaços: "coimbra   universidade" -> ["coimbra", "universidade"].
         List<String> terms = Arrays.asList(line.trim().split("\\s+"));
         int pageNumber = 0;
         while (true) {
@@ -230,6 +233,8 @@ public class ClientMenu {
     private void stats() throws IOException {
         System.out.println("A receber estatísticas em tempo real (atualizam sozinhas quando algo muda).");
         System.out.println("Carregue em Enter para voltar ao menu.");
+        // ClientMenu::printStats é uma referência para o método: é ele que vai ser chamado
+        // sempre que chegarem estatísticas novas.
         client.startStats(ClientMenu::printStats);
         in.readLine();
         client.stopStats();

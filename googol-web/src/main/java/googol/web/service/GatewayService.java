@@ -96,6 +96,8 @@ public class GatewayService {
      */
     // Subscrição do callback: a partir daqui é a Gateway que chama o site quando as estatísticas mudam.
     public void subscribeStats(StatsCallback callback) {
+        // call(...) espera uma chamada que devolve um valor; como subscribeStats não devolve
+        // nada, a lambda devolve null.
         call(g -> {
             g.subscribeStats(callback);
             return null;

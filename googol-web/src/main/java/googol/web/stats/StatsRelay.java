@@ -72,6 +72,7 @@ public class StatsRelay implements InitializingBean, DisposableBean {
     /** Thread própria que renova a subscrição na Gateway de X em X ms. */
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "stats-resubscribe");
+        // Thread "daemon": não impede o programa de terminar quando o resto acaba.
         t.setDaemon(true);
         return t;
     });

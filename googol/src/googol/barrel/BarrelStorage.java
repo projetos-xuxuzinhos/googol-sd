@@ -156,6 +156,8 @@ class BarrelStorage {
         String url = page.getUrl();
         state.pages.put(url, new PageInfo(page.getTitle(), page.getCitation()));
         for (String word : page.getWords()) {
+            // computeIfAbsent: se a palavra ainda não está no índice, cria-lhe um conjunto vazio;
+            // depois junta este URL ao conjunto (um conjunto não guarda repetidos).
             state.index.computeIfAbsent(word.toLowerCase(), k -> new HashSet<>()).add(url);
         }
         for (String link : page.getLinks()) {

@@ -149,6 +149,8 @@ public class AiAnalysisService {
 
     /** Lê o texto gerado, que na resposta JSON está em {@code choices[0].message.content}. */
     private static String extractContent(Map<String, Object> response) {
+        // Cada "instanceof Tipo nome" verifica o tipo e, se estiver certo, dá-lhe logo um nome
+        // para usar no passo seguinte. Se algum passo falhar, a resposta não trouxe análise.
         if (response != null
                 && response.get("choices") instanceof List<?> choices
                 && !choices.isEmpty()

@@ -135,6 +135,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     /** Thread que grava o estado periodicamente (ver {@link #flush()}). */
     private final transient ScheduledExecutorService saver = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "gateway-save");
+        // Thread "daemon": não impede o programa de terminar quando o resto acaba.
         t.setDaemon(true);
         return t;
     });
@@ -320,6 +321,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         // (avançar nas páginas não é uma pesquisa nova).
         if (pageNumber == 0) {
             synchronized (this) {
+                // merge: se a pesquisa ainda não existe fica com 1; se já existe, soma-se 1 ao valor atual.
                 state.searchCounts.merge(String.join(" ", normalized), 1, Integer::sum);
                 markDirty();
             }
@@ -348,10 +350,14 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
      */
     private <T> T callBarrel(BarrelCall<T> call, boolean measure) throws RemoteException {
         List<Map.Entry<String, BarrelInterface>> active = new ArrayList<>(barrels.entrySet());
+        // Ordenados pelo id, para a ordem do round-robin ser sempre a mesma (barrel1, barrel2, ...).
         active.sort(Map.Entry.comparingByKey());
         if (active.isEmpty()) {
             throw new RemoteException("Nenhum Storage Barrel disponível de momento.");
         }
+        // Barrel por onde começar: o contador sobe 1 a cada pedido e o resto da divisão pelo
+        // número de Barrels dá 0, 1, 0, 1, ... (floorMod em vez de % para nunca dar negativo,
+        // mesmo que o contador ultrapasse o maior int e passe a negativo).
         int start = Math.floorMod(roundRobin.getAndIncrement(), active.size());
         for (int i = 0; i < active.size(); i++) {
             Map.Entry<String, BarrelInterface> entry = active.get((start + i) % active.size());
@@ -359,6 +365,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
             try {
                 T result = call.call(entry.getValue());
                 if (measure) {
+                    // Tempo desta resposta (agora - t0), juntado à média deste Barrel.
                     responseTimes.computeIfAbsent(entry.getKey(), k -> new ResponseTime()).add(System.nanoTime() - t0);
                 }
                 return result;
@@ -390,6 +397,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
      */
     @Override
     public void subscribeStats(StatsCallback callback) throws RemoteException {
+        // addIfAbsent só junta o callback se ainda não estiver na lista (devolve false se já estava).
         if (subscribers.addIfAbsent(callback)) {
             // Novo subscritor: envia-lhe logo as estatísticas atuais.
             notifier.submit(() -> {
@@ -453,6 +461,8 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         List<String> top;
         synchronized (this) {
             List<Map.Entry<String, Integer>> entries = new ArrayList<>(state.searchCounts.entrySet());
+            // Ordena as pesquisas pelo número de vezes (da mais feita para a menos feita);
+            // em caso de empate, por ordem alfabética.
             entries.sort(Map.Entry.<String, Integer>comparingByValue().reversed()
                     .thenComparing(Map.Entry.comparingByKey()));
             top = new ArrayList<>();
@@ -631,6 +641,8 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
                     config.getInt("gateway.save.interval.ms", (int) DEFAULT_SAVE_INTERVAL_MS));
             int port = config.getInt("gateway.port");
             Registry registry = LocateRegistry.createRegistry(port);
+            // Publica a Gateway no registry com o nome configurado: é este nome que os outros
+            // programas usam no lookup. (rebind substitui um registo antigo com o mesmo nome.)
             registry.rebind(config.get("gateway.name"), gateway);
             gateway.startMonitor(config.getInt("gateway.monitor.interval.ms"));
 

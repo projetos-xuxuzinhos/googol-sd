@@ -148,6 +148,8 @@ public class GitHubService {
     public List<String> searchCode(String accessToken, String query) {
         try {
             Map<String, Object> response = restClient.get()
+                    // Constrói https://api.github.com/search/code?q=<termos>&per_page=5; o encode()
+                    // trata dos espaços e acentos dos termos.
                     .uri(UriComponentsBuilder.fromUriString(SEARCH_CODE_URL)
                             .queryParam("q", query.trim())
                             .queryParam("per_page", results)
@@ -167,6 +169,7 @@ public class GitHubService {
             List<String> urls = new ArrayList<>();
             if (response != null && response.get("items") instanceof List<?> items) {
                 for (Object item : items) {
+                    // html_url = endereço da página do ficheiro no GitHub; guardam-se até 5.
                     if (item instanceof Map<?, ?> file && file.get("html_url") instanceof String url) {
                         urls.add(url);
                         if (urls.size() == results) {

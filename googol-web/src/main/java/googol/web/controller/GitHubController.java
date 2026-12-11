@@ -86,6 +86,7 @@ public class GitHubController {
                            HttpSession session,
                            RedirectAttributes redirect) {
         String query = (String) session.getAttribute(PENDING_QUERY);
+        // Página de resultados guardada na sessão; se não existir (ou não for um número), usa a primeira.
         int page = session.getAttribute(PENDING_PAGE) instanceof Integer p ? p : 0;
         Object expectedState = session.getAttribute(STATE);
         session.removeAttribute(STATE);

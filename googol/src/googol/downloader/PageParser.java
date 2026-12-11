@@ -59,6 +59,8 @@ public final class PageParser {
         // e sem a própria página.
         Set<String> links = new LinkedHashSet<>();
         for (Element a : doc.select("a[href]")) {
+            // "abs:href" pede ao jsoup o endereço absoluto: um link "/sobre" numa página de
+            // https://exemplo.pt passa a "https://exemplo.pt/sobre".
             String link = a.attr("abs:href");
             int hash = link.indexOf('#');
             if (hash >= 0) {

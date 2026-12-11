@@ -74,6 +74,7 @@ public class Client {
     /** Thread que renova periodicamente a subscrição das estatísticas na Gateway. */
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "stats-resubscribe");
+        // Thread "daemon": não impede o programa de terminar quando o resto acaba.
         t.setDaemon(true);
         return t;
     });
@@ -100,6 +101,8 @@ public class Client {
 
     /** @return {@code true} se o URL foi aceite; {@code false} se já era conhecido */
     public boolean indexURL(String url) throws RemoteException {
+        // "g -> g.indexURL(url)" é uma lambda: descreve a chamada a fazer à Gateway (g).
+        // O withRetry executa-a e, se a Gateway falhar, repete-a com uma referência nova.
         return withRetry(g -> g.indexURL(url));
     }
 

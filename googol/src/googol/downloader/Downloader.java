@@ -96,13 +96,16 @@ public class Downloader {
         this.citationWords = config.getInt("downloader.citation.words");
         this.timeoutMs = config.getInt("downloader.timeout.ms");
         this.retryDelayMs = config.getInt("downloader.retry.delay.ms");
+        // Lista separada por vírgulas, com ou sem espaços: "barrel1, barrel2" -> [barrel1, barrel2].
         List<String> barrelIds = Arrays.asList(config.get("downloader.barrels").split("\\s*,\\s*"));
+        // A lambda diz ao multicast como obter a lista atualizada de Barrels ativos: pedindo-a à Gateway.
         this.multicast = new ReliableMulticast(() -> gateway().getBarrels(), barrelIds);
     }
 
     /** Arranca {@code workers} threads de download e a thread de retransmissão do multicast. */
     public void start(int workers) {
         for (int i = 1; i <= workers; i++) {
+            // this::workerLoop = o método que cada thread vai executar.
             threads.add(new Thread(this::workerLoop, "downloader-worker-" + i));
         }
         threads.add(new Thread(this::retryLoop, "multicast-retry"));

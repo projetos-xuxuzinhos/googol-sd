@@ -26,6 +26,8 @@ public final class Tokenizer {
         if (text == null) {
             return words;
         }
+        // [^\\p{L}\\p{N}]+ = um ou mais caracteres que não são letra nem algarismo: são eles
+        // que separam as palavras (espaços, pontuação, hífenes...).
         for (String token : text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {
             if (!token.isEmpty()) {
                 words.add(token);
