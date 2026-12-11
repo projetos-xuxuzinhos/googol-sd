@@ -16,6 +16,7 @@ import java.util.Locale;
  */
 public final class Tokenizer {
 
+    /** Classe só com métodos estáticos: não se criam objetos dela. */
     private Tokenizer() {
     }
 

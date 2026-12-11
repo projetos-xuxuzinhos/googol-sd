@@ -41,11 +41,16 @@ public class Client {
         private static final long serialVersionUID = 1L;
         private transient volatile Consumer<SystemStats> listener;
 
+        /** Exporta o objeto (super() de UnicastRemoteObject), ficando pronto a receber chamadas remotas. */
         StatsReceiver() throws RemoteException {
             super();
         }
 
         @Override
+        /**
+         * Invocado remotamente pela Gateway sempre que as estatísticas mudam.
+         * Passa-as ao {@code listener} (no menu, o método que as escreve no ecrã).
+         */
         public void onStatsUpdate(SystemStats stats) {
             Consumer<SystemStats> l = listener;
             if (l != null) {
@@ -54,6 +59,7 @@ public class Client {
         }
     }
 
+    // Onde encontrar a Gateway no RMI registry e como repetir pedidos (valores do ficheiro .properties).
     private final String gatewayHost;
     private final int gatewayPort;
     private final String gatewayName;
@@ -61,16 +67,24 @@ public class Client {
     private final long retryDelayMs;
     private final long resubscribeMs;
 
+    /** Referência remota (stub) da Gateway; fica a null quando falha, para se fazer novo lookup. */
     private volatile GatewayInterface gateway;
+    /** Objeto remoto que recebe as estatísticas; só é criado quando o utilizador as pede. */
     private StatsReceiver receiver;
+    /** Thread que renova periodicamente a subscrição das estatísticas na Gateway. */
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "stats-resubscribe");
         t.setDaemon(true);
         return t;
     });
     private ScheduledFuture<?> resubscribeTask;
+    /** Evita repetir o aviso de "Gateway indisponível" a cada tentativa falhada. */
     private volatile boolean statsWarned = false;
 
+    /**
+     * Lê da configuração onde está a Gateway e os parâmetros de retry.
+     * A ligação só é feita no primeiro pedido (ver {@link #gateway()}).
+     */
     public Client(Config config) {
         this.gatewayHost = config.get("gateway.host");
         this.gatewayPort = config.getInt("gateway.port");
@@ -89,10 +103,16 @@ public class Client {
         return withRetry(g -> g.indexURL(url));
     }
 
+    /**
+     * Pesquisa as páginas que contêm todos os {@code terms}.
+     *
+     * @param pageNumber página pedida (0 = primeira), com 10 resultados cada
+     */
     public SearchPage search(List<String> terms, int pageNumber) throws RemoteException {
         return withRetry(g -> g.search(terms, pageNumber));
     }
 
+    /** @return as páginas conhecidas com ligação para {@code url} */
     public List<String> getBacklinks(String url) throws RemoteException {
         return withRetry(g -> g.getBacklinks(url));
     }
@@ -142,6 +162,12 @@ public class Client {
         }
     }
 
+    /**
+     * Uma tentativa de (re)subscrição das estatísticas, executada periodicamente
+     * pela thread {@code stats-resubscribe}. Se a Gateway não responder, avisa uma
+     * vez e tenta de novo no ciclo seguinte; quando ela voltar, a subscrição é
+     * refeita e as estatísticas retomam sem intervenção do utilizador.
+     */
     private void subscribeOnce() {
         try {
             gateway().subscribeStats(receiver);
@@ -191,6 +217,11 @@ public class Client {
         throw last;
     }
 
+    /**
+     * Devolve a referência remota da Gateway, fazendo o {@code lookup} no RMI
+     * registry (host, porto e nome da configuração) se ainda não existir ou se a
+     * anterior foi descartada por ter falhado.
+     */
     private GatewayInterface gateway() throws RemoteException {
         GatewayInterface g = gateway;
         if (g == null) {

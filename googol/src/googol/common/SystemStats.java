@@ -50,6 +50,7 @@ public class SystemStats implements Serializable {
                 && Objects.equals(barrelAvgResponseTimes, s.barrelAvgResponseTimes);
     }
 
+    /** Coerente com {@link #equals(Object)} (objetos iguais têm o mesmo hashCode). */
     @Override
     public int hashCode() {
         return Objects.hash(topSearches, barrelIndexSizes, barrelAvgResponseTimes);

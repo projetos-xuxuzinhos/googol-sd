@@ -37,9 +37,12 @@ import java.util.List;
 public class Barrel extends UnicastRemoteObject implements BarrelInterface {
     private static final long serialVersionUID = 1L;
 
+    /** Nome deste Barrel (ex.: "barrel1"), usado na Gateway e nas estatísticas. */
     private final String id;
+    /** Índice invertido, backlinks e gravação em disco (a lógica que não é RMI). */
     private final transient BarrelStorage storage;
 
+    /** Exporta o objeto para RMI (super() de UnicastRemoteObject). */
     protected Barrel(String id, BarrelStorage storage) throws RemoteException {
         super();
         this.id = id;
@@ -55,6 +58,14 @@ public class Barrel extends UnicastRemoteObject implements BarrelInterface {
         return new Barrel(id, new BarrelStorage(dataFile, reset));
     }
 
+    /**
+     * Recebe uma página enviada por um Downloader (reliable multicast).
+     * <p>
+     * O método só retorna depois de a página estar aplicada ao índice e gravada
+     * em disco; é esse retorno sem erro que funciona como ACK para o Downloader.
+     * Mensagens repetidas (retransmissões) são detetadas pelo par (id do
+     * Downloader, número de sequência) e ignoradas.
+     */
     @Override
     public void receive(IndexMessage message) throws RemoteException {
         try {
@@ -69,32 +80,36 @@ public class Barrel extends UnicastRemoteObject implements BarrelInterface {
         }
     }
 
+    /** Pesquisa pedida pela Gateway (ver {@link BarrelStorage#search}). */
     @Override
     public SearchPage search(List<String> terms, int pageNumber) throws RemoteException {
         return storage.search(terms, pageNumber);
     }
 
+    /** Páginas com ligação para {@code url}, pedidas pela Gateway. */
     @Override
     public List<String> getBacklinks(String url) throws RemoteException {
         return storage.getBacklinks(url);
     }
 
+    /** Número de palavras no índice (mostrado nas estatísticas). */
     @Override
     public int getIndexSize() throws RemoteException {
         return storage.getIndexSize();
     }
 
+    /** Serve para verificar se o Barrel está vivo: se a chamada remota retornar, está. */
     @Override
     public boolean ping() throws RemoteException {
         return true;
     }
 
-    // Esta classe faz parte do pacote googol.barrel, que é o servidor que guarda o
-    // índice. Ela implementa a interface BarrelInterface, que define os métodos
-    // remotos que podem ser chamados pelos clientes (como os Downloaders e a
-    // Gateway). A classe Barrel delega a lógica de armazenamento em um objeto
-    // BarrelStorage, que é responsável por aplicar as mensagens de índice, realizar
-    // buscas e gerenciar backlinks.
+    /**
+     * Arranca um Barrel: carrega o índice guardado em disco (ou começa vazio com
+     * {@code --reset}) e regista-se na Gateway.
+     *
+     * @param args opcionalmente o ficheiro .properties (ex.: config\barrel2.properties) e {@code --reset}
+     */
     public static void main(String[] args) {
         try {
             Config config = Config.load(args);
@@ -118,9 +133,11 @@ public class Barrel extends UnicastRemoteObject implements BarrelInterface {
     }
 
     /**
-     * Regista o Barrel na Gateway e repete o registo a cada 5 segundos, para que a
-     * Gateway volte a conhecê-lo se reiniciar.
-     * {@code barrel.register.interval.ms} milissegundos (nunca termina).
+     * Regista o Barrel na Gateway e repete o registo de
+     * {@code barrel.register.interval.ms} em {@code barrel.register.interval.ms}
+     * milissegundos (nunca termina), para que a Gateway volte a conhecê-lo se
+     * reiniciar. O Barrel também nunca termina se a Gateway estiver em baixo:
+     * continua a tentar até ela voltar.
      */
     private static void registerLoop(Barrel barrel, String id, Config config) throws InterruptedException {
         String host = config.get("gateway.host");

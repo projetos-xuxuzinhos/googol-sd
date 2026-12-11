@@ -16,8 +16,11 @@ public class SearchPage implements Serializable {
     /** Número de resultados por página, imposto pelo enunciado. */
     public static final int PAGE_SIZE = 10;
 
+    /** Os resultados desta página (no máximo 10), já ordenados por relevância. */
     private final List<SearchResult> results;
+    /** Número desta página (0 = primeira). */
     private final int pageNumber;
+    /** Total de páginas encontradas na pesquisa (todas as páginas de resultados juntas). */
     private final int totalResults;
 
     public SearchPage(List<SearchResult> results, int pageNumber, int totalResults) {

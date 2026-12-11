@@ -82,9 +82,12 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
 
     /** Acumulador do tempo de resposta de um Barrel. */
     private static class ResponseTime {
+        /** Soma dos tempos de resposta medidos (em nanossegundos). */
         private long totalNanos;
+        /** Número de pesquisas medidas. */
         private long count;
 
+        /** Junta mais uma medição (chamado depois de cada pesquisa respondida pelo Barrel). */
         synchronized void add(long nanos) {
             totalNanos += nanos;
             count++;
@@ -96,12 +99,16 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         }
     }
 
+    /** Ficheiro onde o estado é gravado (gateway.state.file). */
     private final transient Path stateFile;
+    /** Fila de URLs, URLs conhecidos e contagem de pesquisas (protegidos pelo cadeado da Gateway). */
     private final transient State state;
 
     /** Barrels ativos: id -> referência remota. */
     private final transient Map<String, BarrelInterface> barrels = new ConcurrentHashMap<>();
+    /** Tempo médio de resposta a pesquisas, por Barrel (para as estatísticas). */
     private final transient Map<String, ResponseTime> responseTimes = new ConcurrentHashMap<>();
+    /** Contador do round-robin: cada pedido começa no Barrel seguinte ao do pedido anterior. */
     private final transient AtomicInteger roundRobin = new AtomicInteger();
 
     /** Clientes registados para receber estatísticas por callback. */
@@ -115,6 +122,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
      * dos clientes não ficam à espera dos callbacks.
      */
     private final transient ExecutorService notifier = Executors.newSingleThreadExecutor();
+    /** Thread que verifica periodicamente os Barrels (ver {@link #startMonitor(long)}). */
     private final transient ScheduledExecutorService monitor = Executors.newSingleThreadScheduledExecutor();
 
     /** Intervalo de gravação do estado usado quando não se indica outro. */
@@ -158,6 +166,16 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     // Fila de URLs (QueueInterface + indexURL)
     // ------------------------------------------------------------------
 
+    /**
+     * Pedido de indexação feito por um utilizador (consola ou site).
+     * <p>
+     * O URL é validado e normalizado; se ainda não for conhecido, entra no
+     * <b>início</b> da fila (passa à frente dos URLs encontrados pelos
+     * Downloaders) e o estado é gravado logo em disco.
+     *
+     * @return {@code true} se o URL foi aceite; {@code false} se já era conhecido
+     * @throws IllegalArgumentException se o URL não começar por http:// ou https://
+     */
     @Override
     public boolean indexURL(String url) throws RemoteException {
         String normalized = normalizeUrl(url);
@@ -176,8 +194,14 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         return true;
     }
 
-    // synchonized : atende um downloader de cada vez, para que cada URL seja
-    // entregue a um só downloader (requisito da checklist)
+    /**
+     * Entrega o próximo URL da fila a um Downloader (ou {@code null} se a fila
+     * estiver vazia).
+     * <p>
+     * É {@code synchronized}: a Gateway atende um Downloader de cada vez, por isso
+     * cada URL é retirado da fila uma única vez e entregue a um só Downloader,
+     * mesmo com vários Downloaders e várias threads a pedir ao mesmo tempo.
+     */
     @Override
     public synchronized String takeURL() throws RemoteException {
         String url = state.queue.pollFirst();
@@ -187,6 +211,11 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         return url;
     }
 
+    /**
+     * Recebe as ligações encontradas numa página por um Downloader (indexação
+     * iterativa). Os URLs ainda não conhecidos vão para o <b>fim</b> da fila;
+     * os repetidos são ignorados, para nenhuma página ser visitada duas vezes.
+     */
     @Override
     public synchronized void addURLs(List<String> urls) throws RemoteException {
         boolean changed = false;
@@ -225,6 +254,11 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     // Registo de Barrels
     // ------------------------------------------------------------------
 
+    /**
+     * Chamado periodicamente por cada Barrel para se anunciar. Guarda a sua
+     * referência remota; se for um Barrel novo (ou um que reiniciou e tem uma
+     * referência nova), as estatísticas são atualizadas.
+     */
     @Override
     public void registerBarrel(String barrelId, BarrelInterface barrel) throws RemoteException {
         BarrelInterface previous = barrels.put(barrelId, barrel);
@@ -234,6 +268,11 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         }
     }
 
+    /**
+     * Lista de Barrels ativos com as referências remotas, usada pelos Downloaders
+     * para saberem a quem enviar as páginas (reliable multicast). Devolve uma
+     * cópia, que é enviada por valor pelo RMI.
+     */
     @Override
     public Map<String, BarrelInterface> getBarrels() throws RemoteException {
         return new HashMap<>(barrels);
@@ -254,10 +293,18 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     // Pesquisa e backlinks (com balanceamento e failover)
     // ------------------------------------------------------------------
 
+    /**
+     * Pesquisa de um utilizador: normaliza os termos, conta a pesquisa para o top
+     * 10 e reencaminha-a para um Barrel (round-robin com failover). No fim pede
+     * que as estatísticas sejam recalculadas, porque o top 10 e os tempos de
+     * resposta podem ter mudado.
+     *
+     * @param pageNumber página pedida (0 = primeira), com 10 resultados cada
+     */
     @Override
     public SearchPage search(List<String> terms, int pageNumber) throws RemoteException {
         // Os termos são divididos com a mesma regra usada na indexação (Tokenizer):
-        // TOKENIZER === "Coimbra!" -> "coimbra"; "rock-n-roll" -> "rock", "n", "roll".
+        // Exemplos: "Coimbra!" -> "coimbra"; "rock-n-roll" -> "rock", "n", "roll".
         List<String> normalized = new ArrayList<>();
         for (String term : terms) {
             for (String t : Tokenizer.tokens(term)) {
@@ -282,6 +329,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         return result;
     }
 
+    /** Páginas com ligação para {@code url}, pedidas a um Barrel (round-robin com failover). */
     @Override
     public List<String> getBacklinks(String url) throws RemoteException {
         return callBarrel(barrel -> barrel.getBacklinks(url), false);
@@ -291,7 +339,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
      * Executa {@code call} num Barrel ativo, escolhido por <b>round-robin</b>
      * (cada pedido começa no Barrel seguinte ao do pedido anterior).
      * <p>
-     * <b>Failover: se o Barrel avaria {@link RemoteException},
+     * <b>Failover:</b> se o Barrel falhar ({@link RemoteException}),
      * é retirado da lista e o mesmo pedido é feito ao Barrel seguinte. O
      * cliente só recebe um erro se <b>todos</b> os Barrels falharem.
      *
@@ -327,6 +375,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     // Estatísticas
     // ------------------------------------------------------------------
 
+    /** Estatísticas atuais, calculadas no momento (pedido direto, sem callback). */
     @Override
     public SystemStats getStats() throws RemoteException {
         return buildStats();
@@ -350,6 +399,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         }
     }
 
+    /** Deixa de enviar estatísticas a este cliente. */
     @Override
     public void unsubscribeStats(StatsCallback callback) throws RemoteException {
         subscribers.remove(callback);
@@ -367,9 +417,9 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
 
     /**
      * Recalcula as estatísticas e envia-as aos subscritores <b>apenas se
-     * mudaram desde o último envio (requisito: sem refrescamento periódico).
+     * mudaram</b> desde o último envio (sem refrescamento periódico). É este
+     * callback que o servidor Web recebe por RMI e reencaminha por WebSocket.
      */
-    // Só envia as estatísticas (callback) se mudaram: é isto que o site recebe por RMI.
     private void refreshAndPush() {
         SystemStats stats = buildStats();
         if (stats.equals(lastStats)) {
@@ -381,6 +431,11 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         }
     }
 
+    /**
+     * Envia as estatísticas a um subscritor, invocando remotamente o seu
+     * {@code onStatsUpdate}. Se o subscritor já não responder (o cliente fechou),
+     * é retirado da lista.
+     */
     private void sendStats(StatsCallback callback, SystemStats stats) {
         try {
             // Invocação remota do callback no cliente (ClientMenu ou servidor Web).
@@ -429,7 +484,7 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     }
 
     /**
-     * Grava o estado pendente, para as threads internas e retira a Gateway do RMI
+     * Grava o estado pendente, pára as threads internas e retira a Gateway do RMI
      * (usado nos testes).
      */
     public void shutdown() {
@@ -477,11 +532,9 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
 
     /**
      * Garante que só uma thread escreve o ficheiro de cada vez (a thread periódica
-     * e
-     * a de um pedido do utilizador podiam tentar ao mesmo tempo). Ordem dos
-     * cadeados,
-     * sempre a mesma para não haver bloqueio mútuo: primeiro este, depois o da
-     * Gateway.
+     * e a de um pedido do utilizador podiam tentar ao mesmo tempo). Ordem dos
+     * cadeados, sempre a mesma para não haver bloqueio mútuo: primeiro este,
+     * depois o da Gateway.
      */
     private final transient Object writeLock = new Object();
     /**
@@ -493,15 +546,12 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
 
     /**
      * Grava o estado, se tiver mudado. A cópia do estado (serialização) é feita com
-     * o
-     * cadeado da Gateway; a escrita no disco é feita FORA dele, para que os
-     * Downloaders
-     * e as pesquisas nunca esperem pelo disco nem pelo antivírus.
+     * o cadeado da Gateway; a escrita no disco é feita FORA dele, para que os
+     * Downloaders e as pesquisas nunca esperem pelo disco nem pelo antivírus.
      * <p>
      * Se a escrita falhar (por exemplo, no Windows, o antivírus a analisar o
-     * ficheiro
-     * nesse instante), o estado volta a ficar marcado como alterado e é gravado na
-     * volta seguinte. Só se avisa ao fim de {@value #WARN_AFTER_FAILURES} falhas
+     * ficheiro nesse instante), o estado volta a ficar marcado como alterado e é
+     * gravado na volta seguinte. Só se avisa ao fim de {@value #WARN_AFTER_FAILURES} falhas
      * seguidas, porque aí o problema já não é passageiro (ex.: disco cheio).
      */
     private void flush() {
@@ -536,6 +586,11 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
         }
     }
 
+    /**
+     * Lê o estado gravado (fila, URLs conhecidos e contagem de pesquisas). Se o
+     * ficheiro não existir ou não puder ser lido, começa com o estado vazio, para
+     * a Gateway arrancar sempre.
+     */
     private State loadState() {
         try {
             State loaded = Persistence.load(stateFile);
@@ -556,6 +611,16 @@ public class Gateway extends UnicastRemoteObject implements GatewayInterface, Qu
     // Arranque
     // ------------------------------------------------------------------
 
+    /**
+     * Arranca a Gateway: cria o RMI registry no porto configurado, regista lá a
+     * Gateway com o seu nome e liga a verificação periódica dos Barrels.
+     * <p>
+     * {@code java.rmi.server.hostname} tem de ser definido antes de exportar o
+     * objeto remoto: é o IP que vai dentro da referência remota que os outros
+     * programas recebem (com 2 máquinas, o IP desta máquina na rede).
+     *
+     * @param args opcionalmente o ficheiro .properties e {@code --reset} (apaga o estado gravado)
+     */
     public static void main(String[] args) {
         try {
             Config config = Config.load(args);

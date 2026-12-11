@@ -41,6 +41,7 @@ public class GitHubController {
     private final GitHubService gitHubService;
     private final GatewayService gatewayService;
 
+    /** Construtor usado pelo Spring, que lhe passa automaticamente as dependências (injeção de dependências). */
     public GitHubController(GitHubService gitHubService, GatewayService gatewayService) {
         this.gitHubService = gitHubService;
         this.gatewayService = gatewayService;

@@ -21,6 +21,7 @@ import java.nio.file.StandardCopyOption;
  */
 public final class Persistence {
 
+    /** Classe só com métodos estáticos: não se criam objetos dela. */
     private Persistence() {
     }
 

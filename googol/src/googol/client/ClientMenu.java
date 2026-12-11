@@ -25,14 +25,28 @@ import java.util.Map;
  */
 public class ClientMenu {
 
+    /** Lógica de comunicação com a Gateway (RMI, retry e callback das estatísticas). */
     private final Client client;
+    /** De onde se lê o que o utilizador escreve (a consola, com suporte a acentos, ou o System.in). */
     private final BufferedReader in;
 
+    /**
+     * Cria o menu.
+     *
+     * @param client cliente RMI já configurado
+     * @param in     origem das linhas escritas pelo utilizador
+     */
     ClientMenu(Client client, BufferedReader in) {
         this.client = client;
         this.in = in;
     }
 
+    /**
+     * Arranca o cliente de consola: lê a configuração, cria o {@link Client} e
+     * mostra o menu até o utilizador escolher sair.
+     *
+     * @param args opcionalmente, o ficheiro .properties a usar (ex.: config\maquina1.properties)
+     */
     public static void main(String[] args) {
         try {
             Config config = Config.load(args);
@@ -50,6 +64,14 @@ public class ClientMenu {
         }
     }
 
+    /**
+     * Ciclo principal do menu: mostra as opções, lê a escolha e chama a operação
+     * correspondente.
+     * <p>
+     * Se a Gateway não responder mesmo depois das novas tentativas do
+     * {@link Client}, a {@link RemoteException} é apanhada aqui: o utilizador vê
+     * uma mensagem e o menu continua (o cliente nunca termina por causa de uma falha).
+     */
     void run() throws IOException {
         System.out.println("=== Googol: motor de pesquisa ===");
         while (true) {
@@ -81,6 +103,12 @@ public class ClientMenu {
         }
     }
 
+    /**
+     * Opção 1: pede um URL e envia-o à Gateway, que o junta à fila de URLs a
+     * descarregar pelos Downloaders. A validação do URL (só http/https) é feita na
+     * Gateway; se for inválido, chega aqui uma {@link IllegalArgumentException} com
+     * a explicação.
+     */
     private void indexURL() throws IOException {
         String url = prompt("URL a indexar: ");
         if (url == null || url.isBlank()) {
@@ -97,6 +125,15 @@ public class ClientMenu {
         }
     }
 
+    /**
+     * Opção 2: pesquisa páginas que contenham <b>todos</b> os termos escritos.
+     * <p>
+     * Os termos são separados por espaços e enviados à Gateway, que escolhe um
+     * Barrel e devolve uma página de 10 resultados já ordenados por relevância
+     * (número de ligações recebidas). Depois o utilizador pode navegar entre
+     * páginas (cada mudança de página é um novo pedido à Gateway) ou ver os
+     * backlinks de um resultado.
+     */
     private void search() throws IOException {
         String line = prompt("Termos de pesquisa: ");
         if (line == null || line.isBlank()) {
@@ -127,12 +164,20 @@ public class ClientMenu {
         }
     }
 
+    /**
+     * Mostra uma página de resultados: título, URL, citação curta e número de
+     * ligações recebidas de cada página.
+     *
+     * @param page página de resultados devolvida pela Gateway
+     */
     private void showPage(SearchPage page) {
         int total = page.getTotalResults();
         if (total == 0) {
             System.out.println("Nenhuma página contém todos os termos.");
             return;
         }
+        // Posição (a contar de 0) do primeiro resultado desta página e número total de páginas
+        // (divisão arredondada para cima).
         int first = page.getPageNumber() * SearchPage.PAGE_SIZE;
         int pages = (total + SearchPage.PAGE_SIZE - 1) / SearchPage.PAGE_SIZE;
         System.out.println();
@@ -147,6 +192,10 @@ public class ClientMenu {
         }
     }
 
+    /**
+     * Comando "l N" na página de resultados: mostra as páginas com ligação para o
+     * resultado número N (a numeração é a que aparece no ecrã, a começar em 1).
+     */
     private void showBacklinksOfResult(SearchPage page, String number) throws RemoteException {
         int first = page.getPageNumber() * SearchPage.PAGE_SIZE;
         try {
@@ -157,6 +206,10 @@ public class ClientMenu {
         }
     }
 
+    /**
+     * Opção 3 (e comando "l N"): pede à Gateway a lista de páginas conhecidas que
+     * têm uma ligação para {@code url}. A Gateway obtém-na de um dos Barrels.
+     */
     private void backlinks(String url) throws RemoteException {
         if (url == null || url.isBlank()) {
             return;
@@ -182,6 +235,14 @@ public class ClientMenu {
         client.stopStats();
     }
 
+    /**
+     * Escreve as estatísticas recebidas por callback: as 10 pesquisas mais comuns
+     * e, para cada Barrel ativo, o tamanho do índice e o tempo médio de resposta a
+     * pesquisas (em décimas de segundo, medido pela Gateway).
+     * <p>
+     * É chamado numa thread do RMI (não na thread do menu); o {@code synchronized}
+     * evita que duas atualizações seguidas se misturem no ecrã.
+     */
     private static synchronized void printStats(SystemStats stats) {
         System.out.println();
         System.out.println("=========== Estatísticas ===========");
@@ -203,6 +264,11 @@ public class ClientMenu {
         System.out.println("====================================");
     }
 
+    /**
+     * Mostra {@code text} e lê uma linha escrita pelo utilizador.
+     *
+     * @return a linha sem espaços nas pontas, ou {@code null} se a entrada terminou
+     */
     private String prompt(String text) throws IOException {
         System.out.print(text);
         System.out.flush();

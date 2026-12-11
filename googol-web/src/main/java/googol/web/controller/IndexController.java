@@ -20,6 +20,7 @@ public class IndexController {
 
     private final GatewayService gatewayService;
 
+    /** Construtor usado pelo Spring, que lhe passa automaticamente as dependências (injeção de dependências). */
     public IndexController(GatewayService gatewayService) {
         this.gatewayService = gatewayService;
     }

@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class Downloader {
 
+    /** Identificação enviada aos sites em cada pedido HTTP (cabeçalho User-Agent). */
     private static final String USER_AGENT = "GoogolBot/1.0 (projeto academico SD - UC)";
 
     /**
@@ -44,21 +45,47 @@ public class Downloader {
      * julgariam que as mensagens novas eram duplicados das antigas.
      */
     private final String sessionId;
+    /** Prefixo das mensagens no ecrã (ex.: "[downloader1] "). */
     private final String logPrefix;
+    // Onde encontrar a Gateway no RMI registry (host, porto e nome).
     private final String gatewayHost;
     private final int gatewayPort;
     private final String gatewayName;
+    /** Número de palavras da citação curta guardada para cada página. */
     private final int citationWords;
+    /** Tempo máximo à espera de um site antes de desistir da página. */
     private final int timeoutMs;
+    /** Intervalo entre tentativas (Gateway em baixo e retransmissões do multicast). */
     private final long retryDelayMs;
 
+    /**
+     * Número de sequência da próxima mensagem. É atómico porque as várias threads
+     * de download incrementam-no ao mesmo tempo e cada mensagem tem de ter um
+     * número diferente (é com ele que os Barrels detetam duplicados).
+     */
     private final AtomicLong seqNumber = new AtomicLong();
+    /** Envio fiável de cada página a todos os Barrels (filas de pendentes e retransmissão). */
     private final ReliableMulticast multicast;
+    /** Threads de download e a thread de retransmissão (para as poder parar). */
     private final List<Thread> threads = new ArrayList<>();
+    /**
+     * Referência remota da Gateway, vista só através da {@link QueueInterface}
+     * (o Downloader só precisa da fila de URLs e da lista de Barrels).
+     * Fica a null quando falha, para se fazer novo lookup.
+     */
     private volatile QueueInterface gateway;
+    /** Passa a false em {@link #stop()}; as threads terminam no ciclo seguinte. */
     private volatile boolean running = true;
+    /** Evita repetir o aviso de "Gateway indisponível" a cada tentativa. */
     private volatile boolean gatewayDownWarned = false;
 
+    /**
+     * Lê a configuração e prepara o multicast.
+     * <p>
+     * O grupo inicial do multicast é a lista {@code downloader.barrels}; a lista
+     * de Barrels ativos (com as referências remotas) é pedida à Gateway sempre que
+     * for preciso.
+     */
     public Downloader(Config config) {
         String id = config.get("downloader.id");
         this.sessionId = id + "@" + System.currentTimeMillis();
@@ -98,6 +125,17 @@ public class Downloader {
         return multicast.pendingCount(barrelId);
     }
 
+    /**
+     * Trabalho de cada thread de download (há várias a correr em paralelo).
+     * <p>
+     * Em ciclo: pede um URL à Gateway com {@code takeURL()} (a Gateway entrega
+     * cada URL a um só Downloader, por isso duas threads nunca descarregam a mesma
+     * página) e processa-o. Se a fila estiver vazia, espera meio segundo.
+     * <p>
+     * Falhas: se a Gateway não responder, a referência é descartada e tenta-se de
+     * novo passado {@code retryDelayMs} (quando ela voltar, o lookup é refeito).
+     * Qualquer outro erro inesperado é mostrado e a thread continua.
+     */
     private void workerLoop() {
         while (running) {
             try {
@@ -136,12 +174,24 @@ public class Downloader {
             System.out.println(logPrefix + "Ignorado " + url + " (" + e.getClass().getSimpleName() + ")");
             return;
         }
+        // 1) Envia a página a todos os Barrels (reliable multicast). A mensagem leva o
+        //    id desta sessão e um número de sequência, para os Barrels ignorarem duplicados.
         multicast.send(new IndexMessage(sessionId, seqNumber.incrementAndGet(), page));
+        // 2) Indexação iterativa: as ligações encontradas vão para a fila da Gateway
+        //    (a Gateway ignora as que já conhece).
         gateway().addURLs(page.getLinks());
         System.out.println(logPrefix + "Indexado " + url + " (" + page.getWords().size() + " palavras, "
                 + page.getLinks().size() + " ligações)" + multicast.pendingSummary());
     }
 
+    /**
+     * Thread de retransmissão do reliable multicast.
+     * <p>
+     * De {@code retryDelayMs} em {@code retryDelayMs}, tenta entregar as mensagens
+     * que ficaram pendentes porque um Barrel não respondeu (estava em baixo ou a
+     * reiniciar). Assim, quando o Barrel volta, recebe todas as páginas que perdeu,
+     * pela ordem original, mesmo que entretanto não haja páginas novas.
+     */
     private void retryLoop() {
         while (running) {
             if (!sleepQuietly(retryDelayMs)) {
@@ -172,6 +222,12 @@ public class Downloader {
         }
     }
 
+    /**
+     * Arranca um Downloader com o número de threads indicado em
+     * {@code downloader.threads}.
+     *
+     * @param args opcionalmente, o ficheiro .properties a usar
+     */
     public static void main(String[] args) {
         try {
             Config config = Config.load(args);

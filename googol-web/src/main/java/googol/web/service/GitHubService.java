@@ -59,6 +59,7 @@ public class GitHubService {
     private final String apiVersion;
     private final int results;
 
+    /** Construtor usado pelo Spring, que lhe passa automaticamente as dependências (injeção de dependências). */
     public GitHubService(@Value("${googol.github.client-id:}") String clientId,
                          @Value("${googol.github.client-secret:}") String clientSecret,
                          @Value("${googol.github.redirect-uri}") String redirectUri,

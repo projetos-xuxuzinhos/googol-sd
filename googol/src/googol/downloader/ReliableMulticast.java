@@ -47,6 +47,7 @@ public class ReliableMulticast {
         Map<String, BarrelInterface> getBarrels() throws RemoteException, NotBoundException;
     }
 
+    /** De onde vem a lista atualizada de Barrels ativos (a Gateway). */
     private final BarrelDirectory directory;
     /** Última referência remota conhecida de cada Barrel. */
     private final Map<String, BarrelInterface> stubs = new TreeMap<>();
@@ -107,6 +108,7 @@ public class ReliableMulticast {
         return sb.toString();
     }
 
+    /** @return total de mensagens por confirmar, somando as filas de todos os Barrels */
     private int totalPending() {
         int total = 0;
         for (ArrayDeque<IndexMessage> queue : pending.values()) {
@@ -156,6 +158,10 @@ public class ReliableMulticast {
         }
     }
 
+    /**
+     * Escreve um aviso sobre um Barrel em falha, mas só na primeira falha (até ele
+     * voltar), para não encher o ecrã com o mesmo aviso a cada retransmissão.
+     */
     private void warnOnce(String barrelId, String reason) {
         if (failing.add(barrelId)) {
             System.out.println("[Multicast] " + barrelId + " " + reason

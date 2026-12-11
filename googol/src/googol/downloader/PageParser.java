@@ -20,13 +20,17 @@ import java.util.Set;
  */
 public final class PageParser {
 
+    /** Classe só com métodos estáticos: não se criam objetos dela. */
     private PageParser() {
     }
 
     /**
+     * Constrói o {@link PageData} de uma página, que é o que segue para os Barrels.
+     *
      * @param url           URL da página
      * @param doc           documento HTML
      * @param citationWords número de palavras da citação
+     * @return título, citação curta, conjunto de palavras e lista de ligações da página
      */
     public static PageData parse(String url, Document doc, int citationWords) {
         String title = doc.title().isBlank() ? url : doc.title().trim();

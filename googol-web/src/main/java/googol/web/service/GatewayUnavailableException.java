@@ -9,6 +9,7 @@ package googol.web.service;
  */
 public class GatewayUnavailableException extends RuntimeException {
 
+    /** Cria a exceção com a mensagem a mostrar ao utilizador e a causa original. */
     public GatewayUnavailableException(String message, Throwable cause) {
         super(message, cause);
     }

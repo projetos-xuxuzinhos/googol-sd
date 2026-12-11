@@ -60,6 +60,7 @@ public class AiAnalysisService {
     /** Esforço de raciocínio (só para modelos que raciocinam); vazio = não enviar. */
     private final String reasoningEffort;
 
+    /** Construtor usado pelo Spring, que lhe passa automaticamente as dependências (injeção de dependências). */
     public AiAnalysisService(@Value("${googol.ai.url}") String url,
                              @Value("${googol.ai.model}") String model,
                              @Value("${googol.ai.api-key:}") String apiKey,

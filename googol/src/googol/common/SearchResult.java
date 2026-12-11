@@ -12,9 +12,13 @@ import java.io.Serializable;
 public class SearchResult implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    /** URL completo da página. */
     private final String url;
+    /** Título da página. */
     private final String title;
+    /** Citação curta com texto da página. */
     private final String citation;
+    /** Número de páginas conhecidas com ligação para esta (critério de relevância). */
     private final int backlinkCount;
 
     public SearchResult(String url, String title, String citation, int backlinkCount) {
@@ -29,6 +33,7 @@ public class SearchResult implements Serializable {
     public String getCitation() { return citation; }
     public int getBacklinkCount() { return backlinkCount; }
 
+    /** Texto do resultado tal como aparece na consola. */
     @Override
     public String toString() {
         return title + "\n" + url + "\n" + citation + "\n(ligações recebidas: " + backlinkCount + ")";

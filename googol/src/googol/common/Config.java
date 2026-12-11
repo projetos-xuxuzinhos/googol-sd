@@ -19,8 +19,10 @@ public final class Config {
     /** Caminho usado quando não se indica outro na linha de comandos. */
     public static final String DEFAULT_PATH = "config/config.properties";
 
+    /** Pares chave=valor lidos do ficheiro. */
     private final Properties props = new Properties();
 
+    /** Lê o ficheiro em UTF-8 (para os comentários com acentos não darem problemas). */
     private Config(Path path) throws IOException {
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             props.load(reader);

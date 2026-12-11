@@ -196,6 +196,11 @@ public class StatsRelay implements InitializingBean, DisposableBean {
         }
     }
 
+    /**
+     * Envia o HTML das estatísticas a uma sessão WebSocket. Se a sessão já estiver
+     * fechada, ou o envio falhar (browser fechado ou demasiado lento), a sessão é
+     * retirada da lista, para não atrasar os envios às outras.
+     */
     private void send(WebSocketSession session, String html) {
         try {
             if (session.isOpen()) {

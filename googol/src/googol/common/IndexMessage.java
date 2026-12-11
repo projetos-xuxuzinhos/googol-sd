@@ -18,13 +18,22 @@ import java.io.Serializable;
 public class IndexMessage implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    /** Identificador do Downloader que enviou (ex.: "downloader1"). */
+    /**
+     * Identificador da sessão do Downloader que enviou: id + instante de arranque
+     * (ex.: "downloader1@1793040000000"), para que um Downloader reiniciado, que
+     * recomeça a numeração em 1, não seja confundido com a execução anterior.
+     */
     private final String downloaderId;
     /** Número de sequência, crescente por Downloader (1, 2, 3, ...). */
     private final long seqNumber;
     /** Conteúdo da página indexada. */
     private final PageData page;
 
+    /**
+     * @param downloaderId identificador da sessão do Downloader
+     * @param seqNumber    número de sequência desta mensagem
+     * @param page         página a indexar
+     */
     public IndexMessage(String downloaderId, long seqNumber, PageData page) {
         this.downloaderId = downloaderId;
         this.seqNumber = seqNumber;

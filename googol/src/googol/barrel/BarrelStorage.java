@@ -45,7 +45,9 @@ class BarrelStorage {
     /** Informação mostrada nos resultados de pesquisa para cada página. */
     private static class PageInfo implements Serializable {
         private static final long serialVersionUID = 1L;
+        /** Título da página (ou o URL, se a página não tiver título). */
         final String title;
+        /** Citação curta: as primeiras palavras do texto da página. */
         final String citation;
 
         PageInfo(String title, String citation) {
@@ -76,7 +78,9 @@ class BarrelStorage {
     private final Path file;
     /** Registo das páginas recebidas desde a última fotografia (uma escrita pequena por página). */
     private final Path logFile;
+    /** Estado atual em memória (índice, backlinks, páginas e mensagens processadas). */
     private State state;
+    /** Páginas recebidas desde a última fotografia (quando chega a SNAPSHOT_EVERY, grava-se tudo). */
     private int messagesSinceSnapshot = 0;
 
     /**
@@ -136,6 +140,11 @@ class BarrelStorage {
         return true;
     }
 
+    /**
+     * Verifica se a mensagem já foi aplicada, pelo par (id da sessão do Downloader,
+     * número de sequência). Acontece quando o Downloader retransmite uma mensagem
+     * cujo ACK se perdeu, ou ao reaplicar o registo depois de uma avaria.
+     */
     private boolean isDuplicate(IndexMessage message) {
         Set<Long> seen = state.processed.get(message.getDownloaderId());
         return seen != null && seen.contains(message.getSeqNumber());
@@ -264,10 +273,14 @@ class BarrelStorage {
             }
         }
 
+        // Relevância: ordena pelo número de páginas que apontam para cada resultado
+        // (decrescente); em caso de empate, por ordem alfabética do URL, para a
+        // ordem ser sempre a mesma em todos os Barrels.
         List<String> sorted = new ArrayList<>(matches);
         sorted.sort(Comparator.comparingInt((String u) -> backlinkCount(u)).reversed()
                 .thenComparing(Comparator.<String>naturalOrder()));
 
+        // Paginação: devolve só os 10 resultados da página pedida (do from ao to).
         int from = pageNumber * SearchPage.PAGE_SIZE;
         int to = Math.min(from + SearchPage.PAGE_SIZE, sorted.size());
         List<SearchResult> results = new ArrayList<>();
@@ -296,6 +309,7 @@ class BarrelStorage {
         return state.pages.size();
     }
 
+    /** Número de páginas conhecidas com ligação para {@code url} (o critério de relevância). */
     private int backlinkCount(String url) {
         return state.backlinks.getOrDefault(url, Set.of()).size();
     }

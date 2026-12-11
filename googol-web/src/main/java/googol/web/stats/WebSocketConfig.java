@@ -16,12 +16,15 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 @EnableWebSocket
 public class WebSocketConfig implements WebSocketConfigurer {
 
+    /** Classe que trata as ligações WebSocket (abrir, fechar, erros). */
     private final StatsWebSocketHandler handler;
 
+    /** Construtor usado pelo Spring, que lhe passa automaticamente as dependências (injeção de dependências). */
     public WebSocketConfig(StatsWebSocketHandler handler) {
         this.handler = handler;
     }
 
+    /** Regista o handler no endereço /ws/stats (chamado pelo Spring ao arrancar). */
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         // Endereço do WebSocket: wss://localhost:8443/ws/stats (wss por causa do HTTPS).
